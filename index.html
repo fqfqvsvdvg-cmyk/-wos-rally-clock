@@ -103,7 +103,7 @@
 
     <div class="screen">
       <canvas id="clock" width="560" height="272" role="img" aria-label="現在時刻と着弾予定のプレビュー"></canvas>
-      <video id="player" playsinline loop preload="auto" disableRemotePlayback aria-label="集結時計の小窓用動画" hidden></video>
+      <video id="player" playsinline preload="auto" disableRemotePlayback aria-label="集結時計の小窓用動画" hidden></video>
     </div>
 
     <form id="settings" novalidate>
@@ -137,10 +137,10 @@
         <button id="prepare" type="submit">小窓を準備</button>
         <button id="float" type="button" hidden>小窓で表示</button>
         <button id="fullscreen" class="secondary" type="button" hidden>全画面の動画から小窓を開く</button>
-        <button id="renew" class="secondary" type="button" hidden>設定し直す</button>
+        <button id="renew" class="secondary" type="button" hidden>小窓を作り直す</button>
       </div>
       <p id="status" class="status" role="status"></p>
-      <p class="hint">iPhoneはSafariで開いてください。最初に1日分の時計を準備し、小窓で繰り返し再生します。</p>
+      <p class="hint">iPhoneはSafariで開いてください。小窓は準備開始から最長6時間です。</p>
     </form>
   </main>
   <script type="module">
@@ -191,7 +191,7 @@ function fullBox(type, flags, ...parts) {
   return box(type, longs(flags), ...parts);
 }
 
-function makeClockVideo(samples, avcConfig, width, height) {
+function makeClockVideo(samples, mediaParts, avcConfig, width, height) {
   if (!samples.length || !samples[0].key || !avcConfig?.byteLength) {
     throw new Error("The H.264 track is incomplete.");
   }
@@ -214,7 +214,7 @@ function makeClockVideo(samples, avcConfig, width, height) {
   const description = fullBox("stsd", 0, longs(1), videoSample);
   const timing = fullBox("stts", 0, longs(1, samples.length, timescale));
   const chunkTable = fullBox("stsc", 0, longs(1, 1, samples.length, 1));
-  const lengths = samples.map(sample => sample.data.byteLength);
+  const lengths = samples.map(sample => sample.size);
   const sizes = fullBox("stsz", 0, longs(0, samples.length), encodeLongs(lengths));
   const keyFrames = [];
   samples.forEach((sample, index) => {
@@ -232,13 +232,18 @@ function makeClockVideo(samples, avcConfig, width, height) {
 
   const mediaSize = lengths.reduce((sum, size) => sum + size, 8);
   const chunkOffset = fileType.byteLength + movie(0).byteLength + 8;
-  return new Blob([fileType, movie(chunkOffset), header("mdat", mediaSize),
-    ...samples.map(sample => sample.data)], { type: "video/mp4" });
+  return [fileType, movie(chunkOffset), header("mdat", mediaSize), ...mediaParts];
 }
 
 const SECOND = 1000;
 const SECONDS_PER_DAY = 24 * 60 * 60;
-const FRAMES_PER_GROUP = 60;
+const VIDEO_SECONDS = 6 * 60 * 60;
+const KEYFRAME_INTERVAL = 60;
+const FRAMES_PER_GROUP = 180;
+const VIDEO_WIDTH = 384;
+const VIDEO_HEIGHT = 192;
+const CLOCK_CACHE = "rally-clock-mp4-v1";
+const CLOCK_STORE = "parts";
 const WIDTH = 560;
 const HEIGHT = 272;
 const DIGITS_LEFT = 184;
@@ -266,6 +271,7 @@ const durationInputs = ["rally-min", "march-min", "march-sec"].map(find);
 let movie = null;
 let pipCheck = null;
 let lastSecond = null;
+let rebuildRequested = false;
 
 function clockPosition(timestamp, zone) {
   const offset = zone === "JST" ? 9 * 60 * 60 : 0;
@@ -401,8 +407,8 @@ async function chooseEncoder() {
   if (typeof VideoEncoder !== "function" || typeof VideoFrame !== "function") return null;
   for (const codec of ["avc1.42001f", "avc1.42e01f", "avc1.42001e"]) {
     const config = {
-      codec, width: WIDTH, height: HEIGHT, framerate: 1,
-      bitrate: 72000, latencyMode: "realtime", avc: { format: "avc" }
+      codec, width: VIDEO_WIDTH, height: VIDEO_HEIGHT, framerate: 1,
+      bitrate: 40000, latencyMode: "realtime", avc: { format: "avc" }
     };
     const result = await VideoEncoder.isConfigSupported(config);
     if (result.supported) return config;
@@ -410,13 +416,16 @@ async function chooseEncoder() {
   return null;
 }
 
-async function encode(settings, config) {
+async function encode(settings, config, start) {
   const surface = document.createElement("canvas");
-  surface.width = WIDTH;
-  surface.height = HEIGHT;
+  surface.width = VIDEO_WIDTH;
+  surface.height = VIDEO_HEIGHT;
   const context = surface.getContext("2d", { alpha: false });
+  context.scale(VIDEO_WIDTH / WIDTH, VIDEO_HEIGHT / HEIGHT);
   paintFace(context, settings.zone);
   const samples = [];
+  const mediaParts = [];
+  const group = [];
   let avcConfig;
   let failure;
   const encoder = new VideoEncoder({
@@ -431,17 +440,19 @@ async function encode(settings, config) {
       const data = new Uint8Array(chunk.byteLength);
       chunk.copyTo(data);
       const index = Math.round(chunk.timestamp / 1000000);
-      samples.push({ data, index, key: chunk.type === "key" });
+      samples.push({ size: data.byteLength, index, key: chunk.type === "key" });
+      group.push(data);
     }
   });
 
   try {
     encoder.configure(config);
-    for (let second = 0; second < SECONDS_PER_DAY; second++) {
-      paintTimes(context, second, settings.delay);
+    const firstSecond = clockPosition(start, settings.zone);
+    for (let second = 0; second < VIDEO_SECONDS; second++) {
+      paintTimes(context, firstSecond + second, settings.delay);
       const frame = new VideoFrame(surface, { timestamp: second * 1000000, duration: 1000000 });
       try {
-        encoder.encode(frame, { keyFrame: second % FRAMES_PER_GROUP === 0 });
+        encoder.encode(frame, { keyFrame: second % KEYFRAME_INTERVAL === 0 });
       } finally {
         frame.close();
       }
@@ -449,7 +460,9 @@ async function encode(settings, config) {
       if ((second + 1) % FRAMES_PER_GROUP === 0) {
         await encoder.flush();
         if (failure) throw failure;
-        const percent = Math.floor((second + 1) * 100 / SECONDS_PER_DAY);
+        mediaParts.push(concat(group));
+        group.length = 0;
+        const percent = Math.floor((second + 1) * 100 / VIDEO_SECONDS);
         const message = "小窓を準備中… " + percent + "%";
         if (status.textContent !== message) showStatus(message);
       }
@@ -457,19 +470,81 @@ async function encode(settings, config) {
   } finally {
     if (encoder.state !== "closed") encoder.close();
   }
-  if (samples.length !== SECONDS_PER_DAY || samples.some((sample, index) => sample.index !== index)) {
+  if (samples.length !== VIDEO_SECONDS || samples.some((sample, index) => sample.index !== index)) {
     throw new Error("The video encoder skipped or reordered clock frames.");
   }
-  return makeClockVideo(samples, avcConfig, WIDTH, HEIGHT);
+  return makeClockVideo(samples, mediaParts, avcConfig, VIDEO_WIDTH, VIDEO_HEIGHT);
+}
+
+function openClockCache() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(CLOCK_CACHE, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(CLOCK_STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error("Clock storage is busy."));
+  });
+}
+
+function readCachedParts(database, signature) {
+  return new Promise((resolve, reject) => {
+    const store = database.transaction(CLOCK_STORE).objectStore(CLOCK_STORE);
+    const metadata = store.get("settings");
+    metadata.onerror = () => reject(metadata.error);
+    metadata.onsuccess = () => {
+      const record = metadata.result;
+      const elapsed = moviePosition(record?.start);
+      if (record?.signature !== signature || !Number.isFinite(elapsed) || elapsed < 0 || elapsed >= VIDEO_SECONDS) {
+        resolve(null);
+        return;
+      }
+      const parts = store.getAll(IDBKeyRange.bound(0, Number.MAX_SAFE_INTEGER));
+      parts.onerror = () => reject(parts.error);
+      parts.onsuccess = () => resolve(parts.result.length > 3 ? { parts: parts.result, start: record.start } : null);
+    };
+  });
+}
+
+function cacheParts(database, signature, start, parts) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(CLOCK_STORE, "readwrite");
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+    const store = transaction.objectStore(CLOCK_STORE);
+    store.clear();
+    store.put({ signature, start }, "settings");
+    parts.forEach((part, index) => store.put(part, index));
+  });
+}
+
+function movieBlob(parts) {
+  return new Blob(parts, { type: "video/mp4" });
+}
+
+function moviePosition(start, now = Date.now()) {
+  return (now - start) / SECOND;
+}
+
+function endDisplay() {
+  if (!movie) return;
+  releaseMovie();
+  showStatus("小窓の表示時間が終了しました。続けるには小窓を準備してください。");
 }
 
 function syncPlayer() {
-  if (movie) player.currentTime = clockPosition(Date.now(), movie.zone);
+  if (!movie) return false;
+  const elapsed = moviePosition(movie.start);
+  if (elapsed < 0 || elapsed >= VIDEO_SECONDS) {
+    endDisplay();
+    return false;
+  }
+  player.currentTime = elapsed;
+  return true;
 }
 
-function loadMovie(blob, zone) {
+function loadMovie(blob, zone, start) {
   const url = URL.createObjectURL(blob);
-  movie = { url, zone };
+  movie = { url, zone, start };
   player.hidden = false;
   canvas.hidden = true;
 
@@ -500,7 +575,8 @@ function showPrepared() {
   float.hidden = false;
   float.disabled = false;
   renew.hidden = false;
-  showStatus("「小窓で表示」を押してから、ホワサバを開いてください。");
+  const end = Math.floor(clockPosition(movie.start + VIDEO_SECONDS * SECOND, movie.zone));
+  showStatus("「小窓で表示」を押してから、ホワサバを開いてください。表示期限 " + formatClock(end) + " " + movie.zone);
 }
 
 form.addEventListener("input", () => {
@@ -522,21 +598,39 @@ form.addEventListener("submit", async event => {
   fields.disabled = true;
   prepare.disabled = true;
   showStatus("小窓を準備中…");
+  const signature = settings.zone + "/" + (settings.delay % SECONDS_PER_DAY);
+  const database = await openClockCache().catch(() => null);
   try {
+    const cached = !rebuildRequested && database && await readCachedParts(database, signature).catch(() => null);
+    rebuildRequested = false;
+    if (cached) {
+      try {
+        await loadMovie(movieBlob(cached.parts), settings.zone, cached.start);
+      } catch {
+        releaseMovie();
+      }
+    }
+    if (movie && syncPlayer()) {
+      showPrepared();
+      return;
+    }
+
     const config = await chooseEncoder();
     if (!config) {
       showStatus("このブラウザは時計動画の作成に対応していません。iPhoneではSafariで開いてください。");
       return;
     }
-    const blob = await encode(settings, config);
-    await loadMovie(blob, settings.zone);
-    syncPlayer();
-    showPrepared();
+    const start = Math.floor(Date.now() / SECOND) * SECOND;
+    const parts = await encode(settings, config, start);
+    await loadMovie(movieBlob(parts), settings.zone, start);
+    if (database) void cacheParts(database, signature, start, parts).catch(() => {});
+    if (syncPlayer()) showPrepared();
   } catch (error) {
     console.error(error);
     releaseMovie();
     showStatus("小窓の準備ができませんでした。Safariでページを開き直して、もう一度お試しください。");
   } finally {
+    database?.close();
     fields.disabled = false;
     prepare.disabled = false;
   }
@@ -552,8 +646,7 @@ function enableFallback() {
 }
 
 float.addEventListener("click", () => {
-  if (!movie) return;
-  syncPlayer();
+  if (!syncPlayer()) return;
   clearPipCheck();
   player.play().catch(enableFallback);
   try {
@@ -572,8 +665,7 @@ float.addEventListener("click", () => {
 });
 
 fullscreen.addEventListener("click", () => {
-  if (!movie) return;
-  syncPlayer();
+  if (!syncPlayer()) return;
   player.play().catch(enableFallback);
   try {
     if (player.webkitEnterFullscreen) player.webkitEnterFullscreen();
@@ -602,7 +694,9 @@ player.addEventListener("webkitpresentationmodechanged", () => {
   if (player.webkitPresentationMode !== "fullscreen") handlePresentation();
 });
 player.addEventListener("play", syncPlayer);
+player.addEventListener("ended", endDisplay);
 renew.addEventListener("click", () => {
+  rebuildRequested = true;
   releaseMovie();
   showStatus("");
 });
@@ -620,3 +714,4 @@ window.setInterval(refreshPreview, 200);
 </script>
 </body>
 </html>
+
