@@ -162,6 +162,7 @@
         <button id="renew" class="secondary" type="button" hidden>小窓を作り直す</button>
       </div>
       <p id="status" class="status" role="status"></p>
+      <p class="hint">※ 着弾予定は端末の時計を使った目安です。実際の着弾はホワサバのゲーム内時刻が基準のため、表示とずれることがあります。</p>
       <p class="hint">iPhoneはSafariで開いてください。小窓は準備開始から最長2時間です。</p>
     </form>
   </main>
@@ -425,6 +426,177 @@ function restoreSettings() {
   }
 }
 
+// The fast path uses the same face and fonts as the preview. Fit each
+// numeral into two 16px macroblocks and keep the original 2:1 video ratio.
+const FAST_GROUP = 120;
+const DIGIT_OFFSETS = [0,2,6,8,12,14];
+function clockSheet(zone) {
+  const w = 448, h = 224;
+  const sheet = document.createElement("canvas");
+  sheet.width = w;
+  sheet.height = h + 128;
+  const c = sheet.getContext("2d", {alpha:false, willReadFrequently:true});
+  c.fillStyle = DARK;
+  c.fillRect(0, 0, w, sheet.height);
+  const sx = w / WIDTH, sy = h / HEIGHT;
+  c.scale(sx, sy);
+  paintFace(c, zone);
+  c.font = DIGITS;
+  c.textAlign = "center";
+  const rows = [{x:176,y:32}, {x:176,y:144}];
+  const centers = [71,205];
+  for (let r = 0; r < 2; r++) {
+    const {x,y} = rows[r];
+    c.fillStyle = r ? ICE : WHITE;
+    const atlasY = (h + 64*r - y) / sy + centers[r];
+    for (const dx of [80,176]) c.fillText(":", (x+dx-1)/sx, centers[r]);
+    for (let n=0; n<10; n++) {
+      c.fillText(String(n), (32*n+15)/sx, atlasY, 32/sx);
+    }
+  }
+  return {w,h,sheet,rows};
+}
+
+// H.264 Constrained Baseline. The cropped rows below the visible image hold
+// both digit sets. Inter frames copy changed 16x16 tiles by motion vector.
+// No background timers or per-frame hardware encoder calls are needed.
+class Bits {
+  constructor(){this.buf=new Uint8Array(262144);this.reset()}
+  reset(){this.n=0;this.bit=0}
+  put(v,count=1){
+    for(let i=count-1;i>=0;i--){
+      if(!this.bit)this.buf[this.n]=0;
+      this.buf[this.n]|=((v>>>i)&1)<<(7-this.bit);
+      if(++this.bit===8){this.bit=0;this.n++}
+    }
+  }
+  ue(v){const len=31-Math.clz32(v+1);this.put(v+1,len*2+1)}
+  se(v){this.ue(v>0?2*v-1:-2*v)}
+  pcm(block){if(this.bit){this.n++;this.bit=0}this.buf.set(block,this.n);this.n+=384}
+  finish(type){
+    this.put(1);
+    const len=this.n+(this.bit?1:0);
+    const out=new Uint8Array(2*len+1);
+    out[0]=type;
+    let off=1,zeros=0;
+    for(let i=0;i<len;i++){
+      const v=this.buf[i];
+      if(zeros===2 && v<=3){out[off++]=3;zeros=0}
+      out[off++]=v; zeros=v===0?zeros+1:0;
+    }
+    this.reset();
+    return out.subarray(0,off);
+  }
+}
+function avcConfig(cols,rows){
+  const b=new Bits();
+  b.put(66,8); b.put(192,8); b.put(31,8); b.ue(0);
+  b.ue(0); b.ue(2); b.ue(1); b.put(0);
+  b.ue(cols-1); b.ue(rows+8-1); b.put(1); b.put(1);
+  b.put(1); b.ue(0); b.ue(0); b.ue(0); b.ue(64); b.put(0);
+  const sps=b.finish(0x67);
+  b.ue(0); b.ue(0); b.put(0,2); b.ue(0); b.ue(0); b.ue(0);
+  b.put(0,3); b.se(0); b.se(0); b.se(0); b.put(1); b.put(0,2);
+  const pps=b.finish(0x68);
+  return concat([Uint8Array.of(1,66,192,31,255,225),words(sps.length),sps,Uint8Array.of(1),words(pps.length),pps]);
+}
+function blocks(sheet){
+  const w=sheet.width,h=sheet.height;
+  const pixels=sheet.getContext("2d").getImageData(0,0,w,h).data;
+  const tiles=[];
+  for(let y=0;y<h;y+=16)for(let x=0;x<w;x+=16){
+    const tile=new Uint8Array(384);
+    for(let j=0;j<16;j+=2)for(let i=0;i<16;i+=2){
+      let cb=0,cr=0;
+      for(let v=0;v<2;v++)for(let u=0;u<2;u++){
+        const k=4*((y+j+v)*w+x+i+u);
+        const r=pixels[k],g=pixels[k+1],b=pixels[k+2];
+        tile[(j+v)*16+i+u]=16+Math.round(.257*r+.504*g+.098*b);
+        cb+=-.148*r-.291*g+.439*b;
+        cr+=.439*r-.368*g-.071*b;
+      }
+      tile[256+4*j+i/2]=128+Math.round(cb/4);
+      tile[320+4*j+i/2]=128+Math.round(cr/4);
+    }
+    tiles.push(tile);
+  }
+  return tiles;
+}
+function median(a,b,c){return a+b+c-Math.min(a,b,c)-Math.max(a,b,c)}
+function clockFrameEncoder(layout){
+  const {w,h,sheet,rows}=layout;
+  const cols=w/16, visible=cols*h/16, tiles=blocks(sheet);
+  const current=new Int16Array(tiles.length).map((_,i)=>i);
+  const prev=current.slice(), vx=new Int16Array(visible),vy=vx.slice();
+  const bits=new Bits();
+  function frame(index,t,delay){
+    const key=index%FAST_GROUP===0;
+    for(let r=0;r<2;r++){
+      const str=formatClock(t+r*delay).replace(/:/g, "");
+      const base=(rows[r].y*cols+rows[r].x)/16;
+      for(let j=0;j<DIGIT_OFFSETS.length;j++){
+        const dst=base+DIGIT_OFFSETS[j],src=visible+r*4*cols+2*Number(str[j]);
+        for(let v=0;v<4;v++){
+          current[dst+v*cols]=src+v*cols;
+          current[dst+v*cols+1]=src+v*cols+1;
+        }
+      }
+    }
+    bits.ue(0);bits.ue(key?2:0);bits.ue(0);bits.put((index%FAST_GROUP)&15,4);
+    if(key){bits.ue((index/FAST_GROUP)&1);bits.put(0,2)}
+    else bits.put(0,3);
+    bits.se(0);bits.ue(1); // no deblocking across tile edges
+    if(key){
+      for(const src of current){bits.ue(25);bits.pcm(tiles[src])}
+    }else{
+      let run=0;
+      for(let i=0;i<visible;i++){
+        const x=i%cols,y=Math.floor(i/cols);
+        const left=x?i-1:-1, up=i-cols, diag=up+(x+1<cols?1:-1);
+        // P-skip predicts zero when either neighbor has zero motion.
+        const moved=current[i]!==prev[i];
+        const zeroSkip=!x||!y||(!vx[left]&&!vy[left])||(!vx[up]&&!vy[up]);
+        if(!moved && zeroSkip){vx[i]=vy[i]=0;run++;continue}
+        const dx=moved?64*(current[i]%cols-x):0;
+        const dy=moved?64*(Math.floor(current[i]/cols)-y):0;
+        const px=y?median(vx[left]||0,vx[up],vx[diag]):vx[left]||0;
+        const py=y?median(vy[left]||0,vy[up],vy[diag]):vy[left]||0;
+        bits.ue(run);run=0;bits.ue(0);
+        bits.se(dx-px);bits.se(dy-py);bits.ue(0);
+        vx[i]=dx;vy[i]=dy;
+      }
+      bits.ue(run+tiles.length-visible);
+    }
+    prev.set(current);
+    return bits.finish(key?0x65:0x41);
+  }
+  return {frame,config:avcConfig(cols,h/16)};
+}
+
+async function encodeFast(settings, start) {
+  const layout = clockSheet(settings.zone);
+  const {frame,config} = clockFrameEncoder(layout);
+  const samples = [], parts = [];
+  const first = Math.floor(clockPosition(start,settings.zone));
+  let lastYield = performance.now();
+  for (let i=0; i<VIDEO_SECONDS; i+=FAST_GROUP) {
+    const group = [];
+    const end = Math.min(VIDEO_SECONDS, i+FAST_GROUP);
+    for (let j=i; j<end; j++) {
+      const nal = frame(j, first+j, settings.delay);
+      samples.push({key:j===i,size:nal.length+4});
+      group.push(longs(nal.length),nal);
+    }
+    parts.push(concat(group));
+    if (performance.now()-lastYield > 32 || end===VIDEO_SECONDS) {
+      showStatus("小窓を準備中… " + Math.floor(end*100/VIDEO_SECONDS) + "%");
+      await new Promise(resolve => setTimeout(resolve,0));
+      lastYield = performance.now();
+    }
+  }
+  return makeClockVideo(samples,parts,config,layout.w,layout.h);
+}
+
 async function chooseEncoder() {
   if (typeof VideoEncoder !== "function" || typeof VideoFrame !== "function") return null;
   for (const codec of ["avc1.42001f", "avc1.42e01f", "avc1.42001e"]) {
@@ -637,14 +809,20 @@ form.addEventListener("submit", async event => {
       return;
     }
 
-    const config = await chooseEncoder();
-    if (!config) {
-      showStatus("このブラウザは時計動画の作成に対応していません。iPhoneではSafariで開いてください。");
-      return;
+    let start = Math.floor(Date.now() / SECOND) * SECOND;
+    let parts;
+    try {
+      parts = await encodeFast(settings, start);
+      await loadMovie(movieBlob(parts), settings.zone, start);
+    } catch (error) {
+      // Retain the original encoding path for incompatible decoders.
+      releaseMovie();
+      const config = await chooseEncoder();
+      if (!config) throw error;
+      start = Math.floor(Date.now() / SECOND) * SECOND;
+      parts = await encode(settings, config, start);
+      await loadMovie(movieBlob(parts), settings.zone, start);
     }
-    const start = Math.floor(Date.now() / SECOND) * SECOND;
-    const parts = await encode(settings, config, start);
-    await loadMovie(movieBlob(parts), settings.zone, start);
     if (database) void cacheParts(database, signature, start, parts).catch(() => {});
     if (syncPlayer()) showPrepared();
   } catch (error) {
