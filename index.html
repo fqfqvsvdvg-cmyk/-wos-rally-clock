@@ -140,7 +140,7 @@
         <button id="renew" class="secondary" type="button" hidden>小窓を作り直す</button>
       </div>
       <p id="status" class="status" role="status"></p>
-      <p class="hint">iPhoneはSafariで開いてください。小窓は準備開始から最長6時間です。</p>
+      <p class="hint">iPhoneはSafariで開いてください。小窓は準備開始から最長2時間です。</p>
     </form>
   </main>
   <script type="module">
@@ -237,7 +237,7 @@ function makeClockVideo(samples, mediaParts, avcConfig, width, height) {
 
 const SECOND = 1000;
 const SECONDS_PER_DAY = 24 * 60 * 60;
-const VIDEO_SECONDS = 6 * 60 * 60;
+const VIDEO_SECONDS = 2 * 60 * 60;
 const KEYFRAME_INTERVAL = 60;
 const FRAMES_PER_GROUP = 180;
 const VIDEO_WIDTH = 384;
@@ -598,7 +598,7 @@ form.addEventListener("submit", async event => {
   fields.disabled = true;
   prepare.disabled = true;
   showStatus("小窓を準備中…");
-  const signature = settings.zone + "/" + (settings.delay % SECONDS_PER_DAY);
+  const signature = VIDEO_SECONDS + "/" + settings.zone + "/" + (settings.delay % SECONDS_PER_DAY);
   const database = await openClockCache().catch(() => null);
   try {
     const cached = !rebuildRequested && database && await readCachedParts(database, signature).catch(() => null);
