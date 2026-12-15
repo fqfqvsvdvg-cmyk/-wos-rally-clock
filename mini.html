@@ -26,7 +26,7 @@
     h1 { font-size: 1.7rem; margin: 0; letter-spacing: .015em; }
     header p { font-size: .94rem; margin: .4rem 0 1.15rem; color: var(--muted); }
     .screen {
-      aspect-ratio: 208 / 64;
+      aspect-ratio: 176 / 64;
       overflow: hidden;
       border-radius: 1rem;
       border: 1px solid var(--line);
@@ -122,7 +122,7 @@
     </header>
 
     <div class="screen">
-      <canvas id="clock" width="208" height="64" role="img" aria-label="現在時刻と着弾予定のプレビュー"></canvas>
+      <canvas id="clock" width="176" height="64" role="img" aria-label="現在時刻と着弾予定のプレビュー"></canvas>
       <video id="player" muted playsinline preload="auto" disableRemotePlayback aria-label="集結時計の小窓用動画" hidden></video>
     </div>
 
@@ -165,7 +165,7 @@
       </div>
       <p id="status" class="status" role="status"></p>
       <p class="hint">Safariで小窓を開き、2本指でつまむと縮小できます。表示は準備開始から最長2時間です。</p>
-      <p class="hint">端末の時計を使い、0.1秒刻みで表示します。動画の再生状況やゲームの通信でずれが生じることがあります。</p>
+      <p class="hint">端末の時計を使い、1秒刻みで表示します。動画の再生状況やゲームの通信でずれが生じることがあります。</p>
       <a href="./">通常版の集結時計を開く</a>
     </form>
   </main>
@@ -263,29 +263,29 @@ function makeClockVideo(samples, mediaParts, avcConfig, width, height) {
 
 
 const VIDEO_SECONDS = 7200;
-const FPS = 10, GROUP = FPS * 20;
+const FPS = 1, GROUP = FPS * 60;
 const BACK = "#0b1826", COLORS = ["#f6fbff", "#6ce7fa"];
-const X = [2,3,5,6,8,9,11];
+const X = [2,3,5,6,8,9];
 const pad = Array.from({length:60},(_,i)=>String(i).padStart(2,"0"));
 function clockTick(ms,zone) {
-  return (Math.floor(ms/100) + (zone==="JST"?324000:0)) % 864000;
+  return (Math.floor(ms/1000) + (zone==="JST"?32400:0)) % 86400;
 }
 function timeText(t) {
-  return pad[Math.floor(t/36000)%24]+":"+pad[Math.floor(t/600)%60]+":"+pad[Math.floor(t/10)%60]+"."+t%10;
+  return pad[Math.floor(t/3600)%24]+":"+pad[Math.floor(t/60)%60]+":"+pad[t%60];
 }
 function digits(t) {
-  return timeText(t).replace(/[:.]/g,"");
+  return timeText(t).replace(/:/g,"");
 }
 
 // A single set of glyphs supplies both the live preview and the MP4.
 function face(wide) {
-  const w=wide?416:208, h=wide?32:64;
+  const w=wide?352:176, h=wide?32:64;
   const sheet=document.createElement("canvas");
   sheet.width=w; sheet.height=h+64;
   const c=sheet.getContext("2d",{alpha:false,willReadFrequently:true});
   c.fillStyle=BACK; c.fillRect(0,0,w,h+64);
   c.fillStyle="#2d4354";
-  if(wide) c.fillRect(205,5,1,22);
+  if(wide) c.fillRect(173,5,1,22);
   else c.fillRect(5,31,22,1);
   function textIn(s,x,y,width,height,font) {
     c.font=font; c.textAlign="left"; c.textBaseline="alphabetic";
@@ -299,12 +299,11 @@ function face(wide) {
   }
   const rows=[];
   for(let r=0;r<2;r++) {
-    const x=wide?r*208:0,y=wide?0:r*32;
+    const x=wide?r*176:0,y=wide?0:r*32;
     rows.push({x,y});
     c.fillStyle=COLORS[r];
-    textIn(r?"着弾":"現在",x+16,y+16,27,13,'bold 32px "Hiragino Sans","Noto Sans CJK JP",sans-serif');
+    textIn(r?"着弾":"現在",x+17,y+16,25,13,'bold 32px "Hiragino Sans","Noto Sans CJK JP",sans-serif');
     for(const dx of [72,120]) for(const dy of [11,21]) c.fillRect(x+dx-2,y+dy-2,4,4);
-    c.fillRect(x+166,y+23,5,5);
     for(let n=0;n<10;n++) {
       textIn(String(n),16*n+8,h+r*32+16,14,22,'bold 42px Menlo,Consolas,"Liberation Mono",monospace');
     }
@@ -398,7 +397,7 @@ function encoder(layout){
     for(let r=0;r<2;r++){
       const str=digits(t+r*delay);
       const base=(rows[r].y*cols+rows[r].x)/16;
-      for(let j=0;j<7;j++){
+      for(let j=0;j<X.length;j++){
         const dst=base+X[j],src=visible+r*2*cols+Number(str[j]);
         current[dst]=src; current[dst+cols]=src+cols;
       }
@@ -440,7 +439,7 @@ async function makeMovie(layout,settings,start){
   for(let i=0;i<VIDEO_SECONDS*FPS;i+=GROUP){
     const group=[];
     for(let j=0;j<GROUP;j++){
-      const nal=frame(i+j,first+i+j,settings.delay*10);
+      const nal=frame(i+j,first+i+j,settings.delay);
       samples.push({key:j===0,size:nal.length+4});
       group.push(longs(nal.length),nal);
     }
@@ -483,7 +482,7 @@ function readSettings() {
 function refreshPreview(){
   if(canvas.hidden||document.hidden)return;
   const wide=find("wide").checked;
-  if(!layout||layout.w!==(wide?416:208)){
+  if(!layout||layout.w!==(wide?352:176)){
     layout=face(wide);
     canvas.width=layout.w;canvas.height=layout.h;
     canvas.parentElement.style.aspectRatio=layout.w+" / "+layout.h;
@@ -491,9 +490,9 @@ function refreshPreview(){
   }
   const settings=readSettings(),tick=clockTick(Date.now(),settings.zone);
   if(lastSecond===tick)return;
-  const arrival=settings.delay===null?null:tick+settings.delay*10;
+  const arrival=settings.delay===null?null:tick+settings.delay;
   layout.draw(preview,tick,arrival);
-  if(tick%10===0||lastSecond===null)canvas.setAttribute("aria-label","現在時刻 "+timeText(tick)+"、着弾予定 "+(arrival===null?"未設定":timeText(arrival))+" "+settings.zone);
+  canvas.setAttribute("aria-label","現在時刻 "+timeText(tick)+"、着弾予定 "+(arrival===null?"未設定":timeText(arrival))+" "+settings.zone);
   lastSecond=tick;
 }
 function showStatus(message) {
@@ -616,7 +615,7 @@ function showPrepared() {
   player.play().catch(()=>{});
   renew.hidden = false;
   const end = clockTick(movie.start+VIDEO_SECONDS*SECOND,movie.zone);
-  showStatus("「小窓で表示」を押してから、ホワサバを開いてください。表示期限 " + timeText(end).slice(0,8) + " " + movie.zone);
+  showStatus("「小窓で表示」を押してから、ホワサバを開いてください。表示期限 " + timeText(end) + " " + movie.zone);
 }
 
 form.addEventListener("input", () => {
@@ -640,7 +639,7 @@ form.addEventListener("submit", async event => {
   showStatus("小窓を準備中…");
 
   try {
-    const start=Math.floor(Date.now()/100)*100;
+    const start=Math.floor(Date.now()/SECOND)*SECOND;
     const blob=await makeMovie(layout,settings,start);
     await loadMovie(blob,settings.zone,start);
     if(syncPlayer())showPrepared();
@@ -727,7 +726,7 @@ document.addEventListener("visibilitychange", () => {
 
 restoreSettings();
 refreshPreview();
-window.setInterval(refreshPreview, 33);
+window.setInterval(refreshPreview, 100);
 window.setInterval(()=>{
   if(movie && !player.paused && !player.seeking && player.readyState>=2 &&
     Math.abs(player.currentTime-moviePosition(movie.start))>.18)syncPlayer();
