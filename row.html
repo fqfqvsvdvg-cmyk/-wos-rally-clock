@@ -131,6 +131,13 @@
             <option value="UTC">ゲーム内時刻（UTC）</option>
           </select>
         </label>
+        <label class="option-row" for="lines" style="margin-top:.9rem">
+          <span class="field-label">小窓の表示</span>
+          <select id="lines">
+            <option value="1">横1列</option>
+            <option value="2">上下2段</option>
+          </select>
+        </label>
       </fieldset>
 
       <div class="actions">
@@ -238,7 +245,7 @@ function makeClockVideo(samples, mediaParts, avcConfig, width, height) {
 const SECOND = 1000;
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const VIDEO_SECONDS = 2 * 60 * 60;
-const WIDTH = 896, HEIGHT = 128;
+
 const DARK = "#162532";
 const WHITE = "#f1f7fc";
 const ICE = "#a4e3fa";
@@ -291,23 +298,45 @@ function labelFont(ctx) {
 }
 
 // The preview and the floating clock share exactly the same geometry.
-const rows = [{x:176,y:32},{x:624,y:32}];
+const lines = find("lines");
+lines.value = new URLSearchParams(location.search).get("rows") === "2" ? "2" : "1";
+let rows,WIDTH,HEIGHT,stacked,baseline;
+function updateLayout() {
+  stacked = lines.value === "2";
+  rows = stacked ? [{x:176,y:16},{x:176,y:128}] : [{x:176,y:32},{x:624,y:32}];
+  WIDTH = stacked ? 448 : 896;
+  HEIGHT = stacked ? 224 : 128;
+  baseline = stacked ? 39 : 34;
+  canvas.width=WIDTH;
+  canvas.height=HEIGHT;
+  canvas.parentElement.style.aspectRatio=WIDTH+" / "+HEIGHT;
+  lastSecond=null;
+}
+updateLayout();
+lines.addEventListener("input",()=>{
+  updateLayout();
+  const url=new URL(location.href);
+  if(stacked) url.searchParams.set("rows","2");
+  else url.searchParams.delete("rows");
+  history.replaceState(null,"",url);
+});
 function paintFace(c, zone) {
   c.fillStyle=DARK;
   c.fillRect(0,0,WIDTH,HEIGHT);
   c.fillStyle="#375467";
-  c.fillRect(447,16,2,96);
+  if(stacked) c.fillRect(21,111,406,2);
+  else c.fillRect(447,16,2,96);
   c.save();
   c.scale(.8,.8);
   c.textBaseline="middle";
   c.font=labelFont(c);
   c.fillStyle=WHITE;
-  c.fillText("現在時刻",30,61);
+  c.fillText("現在時刻",30,stacked?51:61);
   c.fillStyle=ICE;
-  c.fillText("着弾予定",590,82);
+  c.fillText("着弾予定",stacked?30:590,stacked?209:82);
   c.font="500 21px "+JAPANESE;
   c.fillStyle=LABEL;
-  c.fillText(zone,31,99);
+  c.fillText(zone,31,stacked?90:99);
   c.restore();
 }
 
@@ -321,7 +350,7 @@ function paintTimes(c,second,delay){
   c.textBaseline="middle";
   [current,impact??"--:--:--"].forEach((text,r)=>{
     c.fillStyle=r?ICE:WHITE;
-    for(let i=0;i<8;i++) c.fillText(text[i],(rows[r].x+32*i+16)/.8,66/.8,40);
+    for(let i=0;i<8;i++) c.fillText(text[i],(rows[r].x+32*i+16)/.8,(rows[r].y+baseline)/.8,40);
   });
   c.restore();
   return {current,impact};
@@ -421,8 +450,8 @@ function compactFace(zone){
   for (let r=0;r<2;r++) {
     const {x,y}=rows[r];
     c.fillStyle=r?ICE:WHITE;
-    for(const dx of [80,176]) c.fillText(":",(x+dx)/.8,(y+34)/.8);
-    for(let n=0;n<10;n++) c.fillText(String(n),(32*n+16)/.8,(h+r*64+34)/.8,40);
+    for(const dx of [80,176]) c.fillText(":",(x+dx)/.8,(y+baseline)/.8);
+    for(let n=0;n<10;n++) c.fillText(String(n),(32*n+16)/.8,(h+r*64+baseline)/.8,40);
   }
   return {w,h,sheet,rows};
 }
