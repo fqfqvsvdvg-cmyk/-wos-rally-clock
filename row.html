@@ -26,7 +26,7 @@
     h1 { font-size: 1.7rem; margin: 0; letter-spacing: .015em; }
     header p { font-size: .94rem; margin: .4rem 0 1.15rem; color: var(--muted); }
     .screen {
-      aspect-ratio: 896 / 128;
+      aspect-ratio: 800 / 128;
       overflow: hidden;
       border-radius: 1rem;
       border: 1px solid var(--line);
@@ -102,7 +102,7 @@
     </header>
 
     <div class="screen">
-      <canvas id="clock" width="896" height="128" role="img" aria-label="現在時刻と着弾予定のプレビュー"></canvas>
+      <canvas id="clock" width="800" height="128" role="img" aria-label="現在時刻と着弾予定のプレビュー"></canvas>
       <video id="player" muted playsinline preload="auto" disableRemotePlayback aria-label="集結時計の小窓用動画" hidden></video>
     </div>
 
@@ -127,7 +127,7 @@
         <label class="option-row" for="zone">
           <span class="field-label">表示する時刻</span>
           <select id="zone">
-            <option value="JST">日本時間（JST）</option>
+            <option value="JST">日本時間</option>
             <option value="UTC">ゲーム内時刻（UTC）</option>
           </select>
         </label>
@@ -303,8 +303,8 @@ lines.value = new URLSearchParams(location.search).get("rows") === "2" ? "2" : "
 let rows,WIDTH,HEIGHT,stacked,baseline;
 function updateLayout() {
   stacked = lines.value === "2";
-  rows = stacked ? [{x:176,y:16},{x:176,y:128}] : [{x:176,y:32},{x:624,y:32}];
-  WIDTH = stacked ? 448 : 896;
+  rows = stacked ? [{x:176,y:16},{x:176,y:128}] : [{x:128,y:32},{x:528,y:32}];
+  WIDTH = stacked ? 448 : 800;
   HEIGHT = stacked ? 224 : 128;
   baseline = stacked ? 39 : 34;
   canvas.width=WIDTH;
@@ -325,18 +325,20 @@ function paintFace(c, zone) {
   c.fillRect(0,0,WIDTH,HEIGHT);
   c.fillStyle="#375467";
   if(stacked) c.fillRect(21,111,406,2);
-  else c.fillRect(447,16,2,96);
+  else c.fillRect(399,16,2,96);
   c.save();
   c.scale(.8,.8);
   c.textBaseline="middle";
   c.font=labelFont(c);
   c.fillStyle=WHITE;
-  c.fillText("現在時刻",30,stacked?51:61);
+  const left=stacked?30:19;
+  const center=stacked?69:82;
+  c.fillText("現在時刻",left,zone==="UTC"?(stacked?51:61):center);
   c.fillStyle=ICE;
-  c.fillText("着弾予定",stacked?30:590,stacked?209:82);
+  c.fillText("着弾予定",stacked?left:left+500,stacked?209:center);
   c.font="500 21px "+JAPANESE;
   c.fillStyle=LABEL;
-  c.fillText(zone,31,stacked?90:99);
+  if(zone==="UTC") c.fillText(zone,left+1,stacked?90:99);
   c.restore();
 }
 
@@ -648,7 +650,7 @@ function showPrepared() {
   player.play().catch(()=>{});
   renew.hidden = false;
   const end = clockTick(movie.start+VIDEO_SECONDS*SECOND,movie.zone);
-  showStatus("「小窓で表示」を押してから、ホワサバを開いてください。表示期限 " + formatClock(end) + " " + movie.zone);
+  showStatus("「小窓で表示」を押してから、ホワサバを開いてください。表示期限 " + formatClock(end) + (movie.zone==="UTC" ? " UTC" : ""));
 }
 
 form.addEventListener("input", () => {
