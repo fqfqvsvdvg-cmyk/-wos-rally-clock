@@ -433,27 +433,33 @@ const X = [0,2,6,8,12,14];
 function clockTick(ms,zone){return Math.floor(clockPosition(ms,zone))}
 function digits(t){return formatClock(t).replace(/:/g,"")}
 function compactFace(zone,wide){
-  const w=wide?896:448, h=wide?64:144;
+  // At a similar on-screen height, a narrower aspect ratio occupies less
+  // horizontal space. Use a full line for each timestamp to keep it legible.
+  const w=wide?640:320, h=wide?192:256;
   const sheet=document.createElement("canvas");
   sheet.width=w; sheet.height=h+128;
   const c=sheet.getContext("2d",{alpha:false,willReadFrequently:true});
   c.fillStyle=DARK;
   c.fillRect(0,0,w,sheet.height);
   c.fillStyle="#375467";
-  if(wide) c.fillRect(447,6,2,52);
-  else c.fillRect(20,71,w-40,2);
+  if(wide) c.fillRect(319,20,2,h-40);
+  else c.fillRect(24,127,w-48,2);
   c.textBaseline="middle";
-  const rows=[{x:176,y:0},wide?{x:624,y:0}:{x:176,y:80}];
+  const rows=wide ? [{x:32,y:80},{x:352,y:80}] : [{x:32,y:48},{x:32,y:176}];
   for (let r=0;r<2;r++) {
     const {x,y}=rows[r], color=r?ICE:WHITE;
+    const labelY=y-(wide?30:19);
     c.save();
-    c.scale(.8,.8);
     c.font=labelFont(c);
     c.fillStyle=color;
-    c.fillText(r?"着弾予定":"現在時刻",30+(wide && r ? 560 : 0),(y+(r?34:21))/.8);
-    c.font="500 21px "+JAPANESE;
-    c.fillStyle=LABEL;
-    if(!r) c.fillText(zone,31,(y+49)/.8);
+    c.fillText(r?"着弾予定":"現在時刻",x,labelY);
+    if(!r) {
+      c.font="500 24px "+JAPANESE;
+      c.fillStyle=LABEL;
+      c.textAlign="right";
+      c.fillText(zone,x+256,labelY);
+    }
+    c.scale(.8,.8);
     c.font=DIGITS;
     c.fillStyle=color;
     c.textAlign="center";
