@@ -93,6 +93,13 @@
     :focus-visible { outline: 2px solid #e4f7ff; outline-offset: 2px; }
     .status { min-height: 1.25rem; margin: .7rem 0 0; font-size: .89rem; line-height: 1.5; color: var(--accent); }
     .hint { color: var(--muted); font-size: .83rem; margin: .45rem 0 0; line-height: 1.55; }
+    .layout-row { margin-top: .9rem; flex-wrap: wrap; }
+    .choices { display:flex; border:1px solid var(--line); border-radius:.55rem; overflow:hidden; }
+    .choices label { position:relative; }
+    .choices input { position:absolute; inset:0; margin:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+    .choices span { display:grid; place-items:center; font-size:.91rem; min-height:2.8rem; min-width:5.5rem; background:#162532; color:var(--muted); }
+    .choices input:checked + span { color:#0b2633; background:var(--accent); font-weight:700; }
+    .choices input:focus-visible + span { outline:2px solid white; outline-offset:-3px; }
     @media (min-width: 38rem) {
       main { padding-top: 3rem; }
     }
@@ -135,6 +142,13 @@
             <option value="UTC">ゲーム内時刻（UTC）</option>
           </select>
         </label>
+        <div class="option-row layout-row" role="group" aria-labelledby="layout-title">
+          <span class="field-label" id="layout-title">小窓の表示</span>
+          <div class="choices">
+            <label><input type="radio" name="layout" id="wide"><span>横1列</span></label>
+            <label><input type="radio" name="layout" id="stack" checked><span>上下2段</span></label>
+          </div>
+        </div>
       </fieldset>
 
       <div class="actions">
@@ -287,7 +301,7 @@ function readSettings() {
   const zone = find("zone").value;
   const valid = durationInputs.every(input => input.validity.valid);
   const [rallyMin, marchMin, marchSec] = durationInputs.map(input => input.valueAsNumber);
-  return { zone, delay: valid ? (rallyMin + marchMin) * 60 + marchSec : null };
+  return { zone, wide: find("wide").checked, delay: valid ? (rallyMin + marchMin) * 60 + marchSec : null };
 }
 
 function labelFont(ctx) {
@@ -296,12 +310,19 @@ function labelFont(ctx) {
   return (width > 0 && width < 160 ? "650" : "600") + " 31px " + JAPANESE;
 }
 
-function paintFace(context, zone) {
+function paintFace(context, zone, wide) {
+  const width=wide?WIDTH*2:WIDTH, height=wide?HEIGHT/2:HEIGHT;
+  if(canvas.width!==width){
+    canvas.width=width;
+    canvas.height=height;
+    canvas.parentElement.style.aspectRatio=width+" / "+height;
+  }
   context.fillStyle = DARK;
-  context.fillRect(0, 0, WIDTH, HEIGHT);
+  context.fillRect(0, 0, width, height);
 
   context.fillStyle = "#375467";
-  context.fillRect(26, 136, WIDTH - 52, 2);
+  if(wide) context.fillRect(WIDTH-1, 14, 2, height-28);
+  else context.fillRect(26, 136, WIDTH - 52, 2);
 
   context.textAlign = "left";
   context.textBaseline = "middle";
@@ -309,28 +330,24 @@ function paintFace(context, zone) {
   context.fillStyle = WHITE;
   context.fillText("現在時刻", 30, 55);
   context.fillStyle = ICE;
-  context.fillText("着弾予定", 30, 189);
+  context.fillText("着弾予定", wide ? WIDTH+30 : 30, wide ? 71 : 205);
   context.font = "500 21px " + JAPANESE;
   context.fillStyle = LABEL;
   context.fillText(zone, 31, 91);
-  context.fillText("今押した場合", 31, 225);
 }
 
-function paintTimes(context, second, delay) {
+function paintTimes(context, second, delay, wide) {
   const current = formatClock(second);
   const impact = delay === null ? null : formatClock(second + delay);
   const textRight = WIDTH - 26;
   const textWidth = textRight - DIGITS_LEFT;
-  context.fillStyle = DARK;
-  context.fillRect(DIGITS_LEFT, 0, WIDTH - DIGITS_LEFT, 136);
-  context.fillRect(DIGITS_LEFT, 138, WIDTH - DIGITS_LEFT, HEIGHT - 138);
 
   context.textAlign = "right";
   context.font = DIGITS;
   context.fillStyle = WHITE;
   context.fillText(current, textRight, 71, textWidth);
   context.fillStyle = ICE;
-  context.fillText(impact ?? "--:--:--", textRight, 205, textWidth);
+  context.fillText(impact ?? "--:--:--", wide ? WIDTH+textRight : textRight, wide ? 71 : 205, textWidth);
   return { current, impact };
 }
 
@@ -339,8 +356,8 @@ function refreshPreview() {
   const settings = readSettings();
   const second = Math.floor(clockPosition(Date.now(), settings.zone));
   if (lastSecond === second) return;
-  paintFace(preview, settings.zone);
-  const { current, impact } = paintTimes(preview, second, settings.delay);
+  paintFace(preview, settings.zone, settings.wide);
+  const { current, impact } = paintTimes(preview, second, settings.delay, settings.wide);
   canvas.setAttribute("aria-label",
     "現在時刻 " + current + "、着弾予定 " + (impact ?? "未設定") + "、" + settings.zone);
   lastSecond = second;
@@ -388,7 +405,7 @@ function saveSettings() {
     [...durationInputs, find("zone")].map(input => [input.id, input.value])
   );
   try {
-    localStorage.setItem("rally-clock-mini-v1", JSON.stringify(saved));
+    localStorage.setItem("rally-clock-mini-v1", JSON.stringify({...saved, wide: find("wide").checked}));
   } catch {
     // Time calculation also works with browser storage disabled.
   }
@@ -398,6 +415,7 @@ function restoreSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem("rally-clock-mini-v1"));
     if (!saved) return;
+    if (saved.wide === true) find("wide").checked=true;
     for (const input of durationInputs) {
       if (typeof saved[input.id] === "string") input.value = saved[input.id];
     }
@@ -414,27 +432,28 @@ const FPS = 1, GROUP = 60;
 const X = [0,2,6,8,12,14];
 function clockTick(ms,zone){return Math.floor(clockPosition(ms,zone))}
 function digits(t){return formatClock(t).replace(/:/g,"")}
-function compactFace(zone){
-  const w=448, h=144;
+function compactFace(zone,wide){
+  const w=wide?896:448, h=wide?64:144;
   const sheet=document.createElement("canvas");
   sheet.width=w; sheet.height=h+128;
   const c=sheet.getContext("2d",{alpha:false,willReadFrequently:true});
   c.fillStyle=DARK;
   c.fillRect(0,0,w,sheet.height);
   c.fillStyle="#375467";
-  c.fillRect(20,71,w-40,2);
+  if(wide) c.fillRect(447,6,2,52);
+  else c.fillRect(20,71,w-40,2);
   c.textBaseline="middle";
-  const rows=[{x:176,y:0},{x:176,y:80}];
+  const rows=[{x:176,y:0},wide?{x:624,y:0}:{x:176,y:80}];
   for (let r=0;r<2;r++) {
     const {x,y}=rows[r], color=r?ICE:WHITE;
     c.save();
     c.scale(.8,.8);
     c.font=labelFont(c);
     c.fillStyle=color;
-    c.fillText(r?"着弾予定":"現在時刻",30,(y+21)/.8);
+    c.fillText(r?"着弾予定":"現在時刻",30+(wide && r ? 560 : 0),(y+(r?34:21))/.8);
     c.font="500 21px "+JAPANESE;
     c.fillStyle=LABEL;
-    c.fillText(r?"今押した場合":zone,31,(y+49)/.8);
+    if(!r) c.fillText(zone,31,(y+49)/.8);
     c.font=DIGITS;
     c.fillStyle=color;
     c.textAlign="center";
@@ -448,7 +467,7 @@ function compactFace(zone){
 // both digit sets. Inter frames copy changed 16x16 tiles by motion vector.
 // No background timers or per-frame hardware encoder calls are needed.
 class Bits {
-  constructor(){this.buf=new Uint8Array(262144);this.reset()}
+  constructor(){this.buf=new Uint8Array(327680);this.reset()}
   reset(){this.n=0;this.bit=0}
   put(v,count=1){
     for(let i=count-1;i>=0;i--){
@@ -661,7 +680,7 @@ form.addEventListener("submit", async event => {
 
   try {
     const start=Math.floor(Date.now()/SECOND)*SECOND;
-    const blob=await makeMovie(compactFace(settings.zone),settings,start);
+    const blob=await makeMovie(compactFace(settings.zone,settings.wide),settings,start);
     await loadMovie(blob,settings.zone,start);
     if(syncPlayer())showPrepared();
   } catch (error) {
