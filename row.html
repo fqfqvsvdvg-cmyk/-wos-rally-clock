@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1721">
+  <title>集結時計 | ホワサバ</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", system-ui, sans-serif;
+      background: #0e1721;
+      color: #eef5fc;
+      --muted: #a7becd;
+      --line: #344a5b;
+      --accent: #a4e3fa;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main {
+      width: min(100%, 32rem);
+      margin-inline: auto;
+      padding: 2rem max(1.25rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+    }
+    h1 { font-size: 1.7rem; margin: 0; letter-spacing: .015em; }
+    header p { font-size: .94rem; margin: .4rem 0 1.15rem; color: var(--muted); }
+    .screen {
+      aspect-ratio: 896 / 128;
+      overflow: hidden;
+      border-radius: 1rem;
+      border: 1px solid var(--line);
+      background: #162532;
+      box-shadow: 0 .6rem 2.3rem #060c1359;
+    }
+    canvas, video { display: block; width: 100%; height: 100%; }
+    video { object-fit: contain; }
+    [hidden] { display: none !important; }
+    form { margin-top: 1.3rem; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    legend { padding: 0; }
+    .parameters {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin: 1.05rem 0;
+    }
+    .parameters legend, .field-label { display: block; font-size: .87rem; font-weight: 650; margin-bottom: .42rem; }
+    .duration { display: flex; align-items: center; gap: .32rem; }
+    .duration input { width: 100%; min-width: 0; }
+    .duration span { flex: none; font-size: .83rem; color: var(--muted); }
+    input[type="number"], select {
+      min-height: 2.8rem;
+      font: inherit;
+      font-size: 1rem;
+      color: inherit;
+      background: #162532;
+      border: 1px solid var(--line);
+      border-radius: .55rem;
+      padding: .48rem .6rem;
+    }
+    input[type="number"] { padding-inline: .38rem; text-align: center; font-variant-numeric: tabular-nums; appearance: textfield; }
+    input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+    .option-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    .option-row .field-label { margin: 0; }
+    select {
+      appearance: none;
+      padding-right: 2.25rem;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23a4e3fa' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right .65rem center;
+      background-size: 1rem;
+    }
+    .actions { margin-top: 1.2rem; display: grid; gap: .65rem; }
+    button {
+      min-height: 3.1rem;
+      padding: .7rem .8rem;
+      border: 1px solid transparent;
+      border-radius: .7rem;
+      font: inherit;
+      font-weight: 720;
+      color: #0b2633;
+      background: var(--accent);
+      cursor: pointer;
+    }
+    button.secondary { background: #172936; color: #d7eefb; border-color: var(--line); }
+    button:disabled, fieldset:disabled { opacity: .65; }
+    button:disabled { cursor: default; }
+    :focus-visible { outline: 2px solid #e4f7ff; outline-offset: 2px; }
+    .status { min-height: 1.25rem; margin: .7rem 0 0; font-size: .89rem; line-height: 1.5; color: var(--accent); }
+    .hint { color: var(--muted); font-size: .83rem; margin: .45rem 0 0; line-height: 1.55; }
+    @media (min-width: 38rem) {
+      main { padding-top: 3rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>ホワサバ 集結時計</h1>
+      <p>現在時刻と着弾予定を、ホワサバの上に小窓で表示。</p>
+    </header>
+
+    <div class="screen">
+      <canvas id="clock" width="896" height="128" role="img" aria-label="現在時刻と着弾予定のプレビュー"></canvas>
+      <video id="player" muted playsinline preload="auto" disableRemotePlayback aria-label="集結時計の小窓用動画" hidden></video>
+    </div>
+
+    <form id="settings" novalidate>
+      <fieldset id="fields">
+        <div class="parameters">
+          <fieldset>
+            <legend>集結の準備時間</legend>
+            <div class="duration">
+              <input id="rally-min" type="number" min="0" max="999" step="1" value="5" inputmode="numeric" aria-label="集結の準備時間（分）" required><span>分</span>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>行軍時間</legend>
+            <div class="duration">
+              <input id="march-min" type="number" min="0" max="999" step="1" value="0" inputmode="numeric" aria-label="行軍時間（分）" required><span>分</span>
+              <input id="march-sec" type="number" min="0" max="59" step="1" value="36" inputmode="numeric" aria-label="行軍時間（秒）" required><span>秒</span>
+            </div>
+          </fieldset>
+        </div>
+
+        <label class="option-row" for="zone">
+          <span class="field-label">表示する時刻</span>
+          <select id="zone">
+            <option value="JST">日本時間（JST）</option>
+            <option value="UTC">ゲーム内時刻（UTC）</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <div class="actions">
+        <button id="prepare" type="submit">小窓を準備</button>
+        <button id="float" type="button" hidden>小窓で表示</button>
+        <button id="fullscreen" class="secondary" type="button" hidden>全画面の動画から小窓を開く</button>
+        <button id="renew" class="secondary" type="button" hidden>小窓を作り直す</button>
+      </div>
+      <p id="status" class="status" role="status"></p>
+      <p class="hint">iPhoneはSafariで開いてください。小窓は準備開始から最長2時間です。</p>
+    </form>
+  </main>
+  <script type="module">
+// Write a single H.264 track with one sample per second and the index before the media.
+const textEncoder = new TextEncoder();
+const tag = value => textEncoder.encode(value);
+const zeros = count => new Uint8Array(count);
+
+function concat(parts) {
+  const size = parts.reduce((total, part) => total + part.byteLength, 0);
+  const result = new Uint8Array(size);
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.byteLength;
+  }
+  return result;
+}
+
+function words(...values) {
+  const bytes = new Uint8Array(values.length * 2);
+  const view = new DataView(bytes.buffer);
+  values.forEach((value, index) => view.setUint16(index * 2, value));
+  return bytes;
+}
+
+function encodeLongs(values) {
+  const bytes = new Uint8Array(values.length * 4);
+  const view = new DataView(bytes.buffer);
+  values.forEach((value, index) => view.setUint32(index * 4, value));
+  return bytes;
+}
+
+function longs(...values) {
+  return encodeLongs(values);
+}
+
+function header(type, size) {
+  return concat([longs(size), tag(type)]);
+}
+
+function box(type, ...parts) {
+  const size = parts.reduce((total, part) => total + part.byteLength, 8);
+  return concat([header(type, size), ...parts]);
+}
+
+function fullBox(type, flags, ...parts) {
+  return box(type, longs(flags), ...parts);
+}
+
+function makeClockVideo(samples, mediaParts, avcConfig, width, height) {
+  if (!samples.length || !samples[0].key || !avcConfig?.byteLength) {
+    throw new Error("The H.264 track is incomplete.");
+  }
+
+  const fileType = box("ftyp", tag("isom"), longs(512), tag("isomiso2avc1mp41"));
+  const matrix = longs(65536, 0, 0, 0, 65536, 0, 0, 0, 0x40000000);
+  const timescale = 1000;
+  const duration = samples.length * timescale;
+  const movieHeader = fullBox("mvhd", 0, longs(0, 0, timescale, duration, 65536),
+    words(256, 0), zeros(8), matrix, zeros(24), longs(2));
+  const trackHeader = fullBox("tkhd", 7, longs(0, 0, 1, 0, duration),
+    zeros(16), matrix, longs(width * 65536, height * 65536));
+  const mediaHeader = fullBox("mdhd", 0, longs(0, 0, timescale, duration), words(0x55c4, 0));
+  const handler = fullBox("hdlr", 0, longs(0), tag("vide"), zeros(12), tag("VideoHandler\0"));
+  const videoHeader = fullBox("vmhd", 1, words(0, 0, 0, 0));
+  const dataReference = box("dinf", fullBox("dref", 0, longs(1), fullBox("url ", 1)));
+  const videoSample = box("avc1", zeros(6), words(1), zeros(16), words(width, height),
+    longs(0x00480000, 0x00480000, 0), words(1), zeros(32), words(24, 0xffff), box("avcC", avcConfig));
+
+  const description = fullBox("stsd", 0, longs(1), videoSample);
+  const timing = fullBox("stts", 0, longs(1, samples.length, timescale));
+  const chunkTable = fullBox("stsc", 0, longs(1, 1, samples.length, 1));
+  const lengths = samples.map(sample => sample.size);
+  const sizes = fullBox("stsz", 0, longs(0, samples.length), encodeLongs(lengths));
+  const keyFrames = [];
+  samples.forEach((sample, index) => {
+    if (sample.key) keyFrames.push(index + 1);
+  });
+  const sync = fullBox("stss", 0, longs(keyFrames.length), encodeLongs(keyFrames));
+
+  function movie(chunkOffset) {
+    const offset = fullBox("stco", 0, longs(1, chunkOffset));
+    const table = box("stbl", description, timing, chunkTable, sizes, offset, sync);
+    const info = box("minf", videoHeader, dataReference, table);
+    const media = box("mdia", mediaHeader, handler, info);
+    return box("moov", movieHeader, box("trak", trackHeader, media));
+  }
+
+  const mediaSize = lengths.reduce((sum, size) => sum + size, 8);
+  const chunkOffset = fileType.byteLength + movie(0).byteLength + 8;
+  return [fileType, movie(chunkOffset), header("mdat", mediaSize), ...mediaParts];
+}
+
+const SECOND = 1000;
+const SECONDS_PER_DAY = 24 * 60 * 60;
+const VIDEO_SECONDS = 2 * 60 * 60;
+const WIDTH = 896, HEIGHT = 128;
+const DARK = "#162532";
+const WHITE = "#f1f7fc";
+const ICE = "#a4e3fa";
+const LABEL = "#adc3d1";
+const DIGITS = '700 66px ui-monospace, Menlo, Consolas, "Liberation Mono", monospace';
+const JAPANESE = '"Hiragino Sans", "Noto Sans CJK JP", system-ui, sans-serif';
+const TWO_DIGITS = Array.from({ length: 60 }, (_, value) => String(value).padStart(2, "0"));
+
+const find = id => document.getElementById(id);
+const canvas = find("clock");
+const preview = canvas.getContext("2d", { alpha: false });
+const player = find("player");
+const form = find("settings");
+const fields = find("fields");
+const prepare = find("prepare");
+const float = find("float");
+const fullscreen = find("fullscreen");
+const renew = find("renew");
+const status = find("status");
+const durationInputs = ["rally-min", "march-min", "march-sec"].map(find);
+
+let movie = null;
+let pipCheck = null;
+let lastSecond = null;
+
+
+function clockPosition(timestamp, zone) {
+  const offset = zone === "JST" ? 9 * 60 * 60 : 0;
+  return (timestamp / SECOND + offset) % SECONDS_PER_DAY;
+}
+
+function formatClock(second) {
+  const hours = TWO_DIGITS[Math.floor(second / 3600) % 24];
+  const minutes = TWO_DIGITS[Math.floor(second / 60) % 60];
+  const seconds = TWO_DIGITS[second % 60];
+  return hours + ":" + minutes + ":" + seconds;
+}
+
+function readSettings() {
+  const zone = find("zone").value;
+  const valid = durationInputs.every(input => input.validity.valid);
+  const [rallyMin, marchMin, marchSec] = durationInputs.map(input => input.valueAsNumber);
+  return { zone, delay: valid ? (rallyMin + marchMin) * 60 + marchSec : null };
+}
+
+function labelFont(ctx) {
+  ctx.font = "650 31px " + JAPANESE;
+  const width = ctx.measureText("現在時刻").width;
+  return (width > 0 && width < 160 ? "650" : "600") + " 31px " + JAPANESE;
+}
+
+// The preview and the floating clock share exactly the same geometry.
+const rows = [{x:176,y:32},{x:624,y:32}];
+function paintFace(c, zone) {
+  c.fillStyle=DARK;
+  c.fillRect(0,0,WIDTH,HEIGHT);
+  c.fillStyle="#375467";
+  c.fillRect(447,16,2,96);
+  c.save();
+  c.scale(.8,.8);
+  c.textBaseline="middle";
+  c.font=labelFont(c);
+  c.fillStyle=WHITE;
+  c.fillText("現在時刻",30,61);
+  c.fillStyle=ICE;
+  c.fillText("着弾予定",590,82);
+  c.font="500 21px "+JAPANESE;
+  c.fillStyle=LABEL;
+  c.fillText(zone,31,99);
+  c.restore();
+}
+
+function paintTimes(c,second,delay){
+  const current=formatClock(second);
+  const impact=delay===null ? null : formatClock(second+delay);
+  c.save();
+  c.scale(.8,.8);
+  c.font=DIGITS;
+  c.textAlign="center";
+  c.textBaseline="middle";
+  [current,impact??"--:--:--"].forEach((text,r)=>{
+    c.fillStyle=r?ICE:WHITE;
+    for(let i=0;i<8;i++) c.fillText(text[i],(rows[r].x+32*i+16)/.8,66/.8,40);
+  });
+  c.restore();
+  return {current,impact};
+}
+
+function refreshPreview() {
+  if (canvas.hidden || document.hidden) return;
+  const settings = readSettings();
+  const second = Math.floor(clockPosition(Date.now(), settings.zone));
+  if (lastSecond === second) return;
+  paintFace(preview, settings.zone);
+  const { current, impact } = paintTimes(preview, second, settings.delay);
+  canvas.setAttribute("aria-label",
+    "現在時刻 " + current + "、着弾予定 " + (impact ?? "未設定") + "、" + settings.zone);
+  lastSecond = second;
+}
+
+function showStatus(message) {
+  status.textContent = message;
+}
+
+function isFloating() {
+  return document.pictureInPictureElement === player || player.webkitPresentationMode === "picture-in-picture";
+}
+
+function clearPipCheck() {
+  window.clearTimeout(pipCheck);
+  pipCheck = null;
+}
+
+function releaseMovie() {
+  clearPipCheck();
+  if (document.pictureInPictureElement === player) document.exitPictureInPicture().catch(() => {});
+  if (player.webkitPresentationMode === "picture-in-picture") player.webkitSetPresentationMode("inline");
+
+  if (movie) {
+    const { url } = movie;
+    movie = null;
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+    URL.revokeObjectURL(url);
+  }
+  player.hidden = true;
+  player.controls = false;
+  canvas.hidden = false;
+  prepare.hidden = false;
+  float.hidden = true;
+  fullscreen.hidden = true;
+  renew.hidden = true;
+  lastSecond = null;
+  refreshPreview();
+}
+
+function saveSettings() {
+  const saved = Object.fromEntries(
+    [...durationInputs, find("zone")].map(input => [input.id, input.value])
+  );
+  try {
+    localStorage.setItem("rally-clock-row-v1", JSON.stringify(saved));
+  } catch {
+    // Time calculation also works with browser storage disabled.
+  }
+}
+
+function restoreSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("rally-clock-row-v1") || localStorage.getItem("rally-overlay-settings"));
+    if (!saved) return;
+    for (const input of durationInputs) {
+      if (typeof saved[input.id] === "string") input.value = saved[input.id];
+    }
+    if (saved.zone === "JST" || saved.zone === "UTC") find("zone").value = saved.zone;
+  } catch {
+    // Keep the defaults if saved settings cannot be read.
+  }
+}
+
+
+// Use 32px digit cells aligned to H.264 tile boundaries.
+const FPS = 1, GROUP = 60;
+const X = [0,2,6,8,12,14];
+function clockTick(ms,zone){return Math.floor(clockPosition(ms,zone))}
+function digits(t){return formatClock(t).replace(/:/g,"")}
+function compactFace(zone){
+  const w=WIDTH, h=HEIGHT;
+  const sheet=document.createElement("canvas");
+  sheet.width=w; sheet.height=h+128;
+  const c=sheet.getContext("2d",{alpha:false,willReadFrequently:true});
+  c.fillStyle=DARK;
+  c.fillRect(0,0,w,sheet.height);
+  paintFace(c,zone);
+  c.textBaseline="middle";
+  c.scale(.8,.8);
+  c.font=DIGITS;
+  c.textAlign="center";
+  for (let r=0;r<2;r++) {
+    const {x,y}=rows[r];
+    c.fillStyle=r?ICE:WHITE;
+    for(const dx of [80,176]) c.fillText(":",(x+dx)/.8,(y+34)/.8);
+    for(let n=0;n<10;n++) c.fillText(String(n),(32*n+16)/.8,(h+r*64+34)/.8,40);
+  }
+  return {w,h,sheet,rows};
+}
+// H.264 Constrained Baseline. The cropped rows below the visible image hold
+// both digit sets. Inter frames copy changed 16x16 tiles by motion vector.
+// No background timers or per-frame hardware encoder calls are needed.
+class Bits {
+  constructor(){this.buf=new Uint8Array(400000);this.reset()}
+  reset(){this.n=0;this.bit=0}
+  put(v,count=1){
+    for(let i=count-1;i>=0;i--){
+      if(!this.bit)this.buf[this.n]=0;
+      this.buf[this.n]|=((v>>>i)&1)<<(7-this.bit);
+      if(++this.bit===8){this.bit=0;this.n++}
+    }
+  }
+  ue(v){const len=31-Math.clz32(v+1);this.put(v+1,len*2+1)}
+  se(v){this.ue(v>0?2*v-1:-2*v)}
+  pcm(block){if(this.bit){this.n++;this.bit=0}this.buf.set(block,this.n);this.n+=384}
+  finish(type){
+    this.put(1);
+    const len=this.n+(this.bit?1:0);
+    const out=new Uint8Array(2*len+1);
+    out[0]=type;
+    let off=1,zeros=0;
+    for(let i=0;i<len;i++){
+      const v=this.buf[i];
+      if(zeros===2 && v<=3){out[off++]=3;zeros=0}
+      out[off++]=v; zeros=v===0?zeros+1:0;
+    }
+    this.reset();
+    return out.subarray(0,off);
+  }
+}
+function avcConfig(cols,rows){
+  const b=new Bits();
+  b.put(66,8); b.put(192,8); b.put(31,8); b.ue(0);
+  b.ue(0); b.ue(2); b.ue(1); b.put(0);
+  b.ue(cols-1); b.ue(rows+8-1); b.put(1); b.put(1);
+  b.put(1); b.ue(0); b.ue(0); b.ue(0); b.ue(64); b.put(0);
+  const sps=b.finish(0x67);
+  b.ue(0); b.ue(0); b.put(0,2); b.ue(0); b.ue(0); b.ue(0);
+  b.put(0,3); b.se(0); b.se(0); b.se(0); b.put(1); b.put(0,2);
+  const pps=b.finish(0x68);
+  return concat([Uint8Array.of(1,66,192,31,255,225),words(sps.length),sps,Uint8Array.of(1),words(pps.length),pps]);
+}
+function blocks(sheet){
+  const w=sheet.width,h=sheet.height;
+  const pixels=sheet.getContext("2d").getImageData(0,0,w,h).data;
+  const tiles=[];
+  for(let y=0;y<h;y+=16)for(let x=0;x<w;x+=16){
+    const tile=new Uint8Array(384);
+    for(let j=0;j<16;j+=2)for(let i=0;i<16;i+=2){
+      let cb=0,cr=0;
+      for(let v=0;v<2;v++)for(let u=0;u<2;u++){
+        const k=4*((y+j+v)*w+x+i+u);
+        const r=pixels[k],g=pixels[k+1],b=pixels[k+2];
+        tile[(j+v)*16+i+u]=16+Math.round(.257*r+.504*g+.098*b);
+        cb+=-.148*r-.291*g+.439*b;
+        cr+=.439*r-.368*g-.071*b;
+      }
+      tile[256+4*j+i/2]=128+Math.round(cb/4);
+      tile[320+4*j+i/2]=128+Math.round(cr/4);
+    }
+    tiles.push(tile);
+  }
+  return tiles;
+}
+function median(a,b,c){return a+b+c-Math.min(a,b,c)-Math.max(a,b,c)}
+function encoder(layout){
+  const {w,h,sheet,rows}=layout;
+  const cols=w/16, visible=cols*h/16, tiles=blocks(sheet);
+  const current=new Int16Array(tiles.length).map((_,i)=>i);
+  const prev=current.slice(), vx=new Int16Array(visible),vy=vx.slice();
+  const bits=new Bits();
+  function frame(index,t,delay){
+    const key=index%GROUP===0;
+    for(let r=0;r<2;r++){
+      const str=digits(t+r*delay);
+      const base=(rows[r].y*cols+rows[r].x)/16;
+      for(let j=0;j<X.length;j++){
+        const dst=base+X[j],src=visible+r*4*cols+2*Number(str[j]);
+        for(let v=0;v<4;v++){
+          current[dst+v*cols]=src+v*cols;
+          current[dst+v*cols+1]=src+v*cols+1;
+        }
+      }
+    }
+    bits.ue(0);bits.ue(key?2:0);bits.ue(0);bits.put((index%GROUP)&15,4);
+    if(key){bits.ue((index/GROUP)&1);bits.put(0,2)}
+    else bits.put(0,3);
+    bits.se(0);bits.ue(1); // no deblocking across tile edges
+    if(key){
+      for(const src of current){bits.ue(25);bits.pcm(tiles[src])}
+    }else{
+      let run=0;
+      for(let i=0;i<visible;i++){
+        const x=i%cols,y=Math.floor(i/cols);
+        const left=x?i-1:-1, up=i-cols, diag=up+(x+1<cols?1:-1);
+        // P-skip predicts zero when either neighbor has zero motion.
+        const moved=current[i]!==prev[i];
+        const zeroSkip=!x||!y||(!vx[left]&&!vy[left])||(!vx[up]&&!vy[up]);
+        if(!moved && zeroSkip){vx[i]=vy[i]=0;run++;continue}
+        const dx=moved?64*(current[i]%cols-x):0;
+        const dy=moved?64*(Math.floor(current[i]/cols)-y):0;
+        const px=y?median(vx[left]||0,vx[up],vx[diag]):vx[left]||0;
+        const py=y?median(vy[left]||0,vy[up],vy[diag]):vy[left]||0;
+        bits.ue(run);run=0;bits.ue(0);
+        bits.se(dx-px);bits.se(dy-py);bits.ue(0);
+        vx[i]=dx;vy[i]=dy;
+      }
+      bits.ue(run+tiles.length-visible);
+    }
+    prev.set(current);
+    return bits.finish(key?0x65:0x41);
+  }
+  return {frame,config:avcConfig(cols,h/16)};
+}
+async function makeMovie(layout,settings,start){
+  const {frame,config}=encoder(layout);
+  const samples=[],parts=[];
+  const first=clockTick(start,settings.zone);
+  for(let i=0;i<VIDEO_SECONDS*FPS;i+=GROUP){
+    const group=[];
+    for(let j=0;j<GROUP;j++){
+      const nal=frame(i+j,first+i+j,settings.delay);
+      samples.push({key:j===0,size:nal.length+4});
+      group.push(longs(nal.length),nal);
+    }
+    parts.push(concat(group));
+    if(i%(GROUP*24)===0){
+      showStatus("小窓を準備中… "+Math.floor((i+GROUP)*100/(VIDEO_SECONDS*FPS))+"%");
+      await new Promise(done=>setTimeout(done,0));
+    }
+  }
+  return new Blob(makeClockVideo(samples,parts,config,layout.w,layout.h),{type:"video/mp4"});
+}
+
+function moviePosition(start, now = Date.now()) {
+  return (now - start) / SECOND;
+}
+
+function endDisplay() {
+  if (!movie) return;
+  releaseMovie();
+  showStatus("小窓の表示時間が終了しました。続けるには小窓を準備してください。");
+}
+
+function syncPlayer() {
+  if (!movie) return false;
+  const elapsed = moviePosition(movie.start);
+  if (elapsed < 0 || elapsed >= VIDEO_SECONDS) {
+    endDisplay();
+    return false;
+  }
+  player.currentTime = elapsed;
+  return true;
+}
+
+function loadMovie(blob, zone, start) {
+  const url = URL.createObjectURL(blob);
+  movie = { url, zone, start };
+  player.hidden = false;
+  canvas.hidden = true;
+
+
+  return new Promise((resolve, reject) => {
+    const deadline = window.setTimeout(() => onError(), 12000);
+    function finish() {
+      window.clearTimeout(deadline);
+      player.removeEventListener("loadedmetadata", onReady);
+      player.removeEventListener("error", onError);
+    }
+    function onReady() {
+      finish();
+      resolve();
+    }
+    function onError() {
+      finish();
+      reject(new Error("The generated video could not be opened."));
+    }
+    player.addEventListener("loadedmetadata", onReady);
+    player.addEventListener("error", onError);
+    player.src = url;
+    player.load();
+  });
+}
+
+function showPrepared() {
+  prepare.hidden = true;
+  float.hidden = false;
+  float.disabled = false;
+  player.muted=true;
+  player.play().catch(()=>{});
+  renew.hidden = false;
+  const end = clockTick(movie.start+VIDEO_SECONDS*SECOND,movie.zone);
+  showStatus("「小窓で表示」を押してから、ホワサバを開いてください。表示期限 " + formatClock(end) + " " + movie.zone);
+}
+
+form.addEventListener("input", () => {
+  releaseMovie();
+  showStatus("");
+  saveSettings();
+});
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (prepare.disabled || prepare.hidden) return;
+  const settings = readSettings();
+  if (settings.delay === null) {
+    showStatus("準備時間と行軍時間を入力してください。分は整数、行軍の秒は0〜59の整数で入力してください。");
+    durationInputs.find(input => !input.validity.valid)?.focus();
+    return;
+  }
+
+  fields.disabled = true;
+  prepare.disabled = true;
+  showStatus("小窓を準備中…");
+
+  try {
+    const start=Math.floor(Date.now()/SECOND)*SECOND;
+    const blob=await makeMovie(compactFace(settings.zone),settings,start);
+    await loadMovie(blob,settings.zone,start);
+    if(syncPlayer())showPrepared();
+  } catch (error) {
+    console.error(error);
+    releaseMovie();
+    showStatus("小窓の準備ができませんでした。Safariでページを開き直して、もう一度お試しください。");
+  } finally {
+
+    fields.disabled = false;
+    prepare.disabled = false;
+  }
+});
+
+function enableFallback() {
+  if (!movie || isFloating()) return;
+  player.controls = true;
+  fullscreen.hidden = typeof player.webkitEnterFullscreen !== "function" && typeof player.requestFullscreen !== "function";
+  showStatus(fullscreen.hidden
+    ? "このブラウザでは小窓を開けませんでした。iPhoneではSafariで開いてください。"
+    : "小窓が開かないときは、全画面の動画にある小窓ボタンを使ってください。");
+}
+
+float.addEventListener("click", () => {
+  if (!syncPlayer()) return;
+  clearPipCheck();
+  player.play().catch(enableFallback);
+  try {
+    if (player.webkitSupportsPresentationMode?.("picture-in-picture")) {
+      player.webkitSetPresentationMode("picture-in-picture");
+    } else if (document.pictureInPictureEnabled && player.requestPictureInPicture) {
+      player.requestPictureInPicture().catch(enableFallback);
+    } else {
+      enableFallback();
+      return;
+    }
+    pipCheck = window.setTimeout(enableFallback, 1900);
+  } catch {
+    enableFallback();
+  }
+});
+
+fullscreen.addEventListener("click", () => {
+  if (!syncPlayer()) return;
+  player.play().catch(enableFallback);
+  try {
+    if (player.webkitEnterFullscreen) player.webkitEnterFullscreen();
+    else player.requestFullscreen().catch(enableFallback);
+  } catch {
+    enableFallback();
+  }
+});
+
+function handlePresentation() {
+  if (!movie) return;
+  clearPipCheck();
+  if (isFloating()) {
+    float.disabled = true;
+    fullscreen.hidden = true;
+    showStatus("小窓を表示中です。ホワサバを開いてください。");
+  } else {
+    showPrepared();
+  }
+}
+
+player.addEventListener("enterpictureinpicture", handlePresentation);
+player.addEventListener("leavepictureinpicture", handlePresentation);
+player.addEventListener("webkitpresentationmodechanged", () => {
+  if (player.webkitPresentationMode !== "fullscreen") handlePresentation();
+});
+player.addEventListener("play", syncPlayer);
+player.addEventListener("ended", endDisplay);
+renew.addEventListener("click", () => {
+
+  releaseMovie();
+  showStatus("");
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    syncPlayer();
+    refreshPreview();
+  }
+});
+
+restoreSettings();
+refreshPreview();
+window.setInterval(refreshPreview, 100);
+window.setInterval(()=>{
+  if(movie && !player.paused && !player.seeking && player.readyState>=2 &&
+    Math.abs(player.currentTime-moviePosition(movie.start))>.18)syncPlayer();
+},1000);
+
+</script>
+</body>
+</html>
+
