@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e1721">
   <title>ホワサバ 集結時計</title>
-  <meta name="description" content="集結の準備時間と行軍時間を設定すると、現在時刻と着弾予定をゲーム画面の上に小窓で表示できます。">
+  <meta name="description" content="集結の準備時間と行軍時間を設定すると、ゲーム画面の上にフローティング時計で現在時刻と着弾予定時刻を表示できます。">
   <meta name="apple-mobile-web-app-title" content="集結時計">
   <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:title" content="ホワサバ 集結時計">
-  <meta property="og:description" content="今、集結を始めたら何時に着く？ 現在時刻と着弾予定をゲーム中も小窓で確認できます。">
+  <meta property="og:description" content="今、集結を始めたら何時に着く？ フローティング時計で、ゲーム中も現在時刻と着弾予定時刻を確認できます。">
   <meta property="og:url" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/">
   <meta property="og:image" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/rally-clock-share.jpg">
   <meta property="og:image:type" content="image/jpeg">
@@ -25,7 +25,7 @@
   <meta property="og:image:alt" content="ホワサバ 集結時計の表示例。現在時刻は12時58分33秒、着弾予定は13時04分09秒。">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ホワサバ 集結時計">
-  <meta name="twitter:description" content="集結の準備時間と行軍時間から、着弾予定を計算。ゲーム中も小窓で確認できます。">
+  <meta name="twitter:description" content="集結の準備時間と行軍時間から、着弾予定を計算。ゲーム中もフローティング時計で確認できます。">
   <meta name="twitter:image" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/rally-clock-share.jpg">
   <meta name="twitter:image:alt" content="雪山と時計のマーク、現在時刻と着弾予定の表示例">
   <style>
@@ -120,12 +120,12 @@
   <main>
     <header>
       <h1>ホワサバ 集結時計</h1>
-      <p>現在時刻と着弾予定を、ホワサバの上に小窓で表示。</p>
+      <p>現在時刻と着弾予定時刻を、ゲーム画面の上にフローティング時計（ピクチャ・イン・ピクチャ）で表示できます。</p>
     </header>
 
     <div class="screen">
       <canvas id="clock" width="560" height="272" role="img" aria-label="現在時刻と着弾予定のプレビュー"></canvas>
-      <video id="player" playsinline preload="auto" disableRemotePlayback aria-label="集結時計の小窓用動画" hidden></video>
+      <video id="player" playsinline preload="auto" disableRemotePlayback aria-label="フローティング時計の動画" hidden></video>
     </div>
 
     <form id="settings" novalidate>
@@ -156,14 +156,14 @@
       </fieldset>
 
       <div class="actions">
-        <button id="prepare" type="submit">小窓を準備</button>
-        <button id="float" type="button" hidden>小窓で表示</button>
-        <button id="fullscreen" class="secondary" type="button" hidden>全画面の動画から小窓を開く</button>
-        <button id="renew" class="secondary" type="button" hidden>小窓を作り直す</button>
+        <button id="prepare" type="submit">時計を準備</button>
+        <button id="float" type="button" hidden>フローティング表示</button>
+        <button id="fullscreen" class="secondary" type="button" hidden>全画面で動画を開く</button>
+        <button id="renew" class="secondary" type="button" hidden>時計を再作成</button>
       </div>
       <p id="status" class="status" role="status"></p>
       <p class="hint">※ 着弾予定は端末の時計を使った目安です。実際の着弾はホワサバのゲーム内時刻が基準のため、表示とずれることがあります。</p>
-      <p class="hint">iPhoneはSafariで開いてください。小窓は準備開始から最長2時間です。</p>
+      <p class="hint">iPhoneではSafariをご利用ください。フローティング時計は準備開始から最長2時間表示できます。</p>
     </form>
   </main>
   <script type="module">
@@ -589,7 +589,7 @@ async function encodeFast(settings, start) {
     }
     parts.push(concat(group));
     if (performance.now()-lastYield > 32 || end===VIDEO_SECONDS) {
-      showStatus("小窓を準備中… " + Math.floor(end*100/VIDEO_SECONDS) + "%");
+      showStatus("時計を準備中… " + Math.floor(end*100/VIDEO_SECONDS) + "%");
       await new Promise(resolve => setTimeout(resolve,0));
       lastYield = performance.now();
     }
@@ -657,7 +657,7 @@ async function encode(settings, config, start) {
         mediaParts.push(concat(group));
         group.length = 0;
         const percent = Math.floor((second + 1) * 100 / VIDEO_SECONDS);
-        const message = "小窓を準備中… " + percent + "%";
+        const message = "時計を準備中… " + percent + "%";
         if (status.textContent !== message) showStatus(message);
       }
     }
@@ -722,7 +722,7 @@ function moviePosition(start, now = Date.now()) {
 function endDisplay() {
   if (!movie) return;
   releaseMovie();
-  showStatus("小窓の表示時間が終了しました。続けるには小窓を準備してください。");
+  showStatus("フローティング時計の表示時間が終了しました。続けるには「時計を準備」を押してください。");
 }
 
 function syncPlayer() {
@@ -770,7 +770,7 @@ function showPrepared() {
   float.disabled = false;
   renew.hidden = false;
   const end = Math.floor(clockPosition(movie.start + VIDEO_SECONDS * SECOND, movie.zone));
-  showStatus("「小窓で表示」を押してから、ホワサバを開いてください。表示期限 " + formatClock(end) + " " + movie.zone);
+  showStatus("「フローティング表示」を押してから、ホワサバを開いてください。表示期限 " + formatClock(end) + " " + movie.zone);
 }
 
 form.addEventListener("input", () => {
@@ -791,7 +791,7 @@ form.addEventListener("submit", async event => {
 
   fields.disabled = true;
   prepare.disabled = true;
-  showStatus("小窓を準備中…");
+  showStatus("時計を準備中…");
   const signature = VIDEO_SECONDS + "/" + settings.zone + "/" + (settings.delay % SECONDS_PER_DAY);
   const database = await openClockCache().catch(() => null);
   try {
@@ -828,7 +828,7 @@ form.addEventListener("submit", async event => {
   } catch (error) {
     console.error(error);
     releaseMovie();
-    showStatus("小窓の準備ができませんでした。Safariでページを開き直して、もう一度お試しください。");
+    showStatus("時計の準備ができませんでした。Safariでページを開き直して、もう一度お試しください。");
   } finally {
     database?.close();
     fields.disabled = false;
@@ -841,8 +841,8 @@ function enableFallback() {
   player.controls = true;
   fullscreen.hidden = typeof player.webkitEnterFullscreen !== "function" && typeof player.requestFullscreen !== "function";
   showStatus(fullscreen.hidden
-    ? "このブラウザでは小窓を開けませんでした。iPhoneではSafariで開いてください。"
-    : "小窓が開かないときは、全画面の動画にある小窓ボタンを使ってください。");
+    ? "このブラウザではフローティング表示ができませんでした。iPhoneではSafariで開いてください。"
+    : "「全画面で動画を開く」を押して、動画のピクチャ・イン・ピクチャボタンを押してください。");
 }
 
 float.addEventListener("click", () => {
@@ -881,7 +881,7 @@ function handlePresentation() {
   if (isFloating()) {
     float.disabled = true;
     fullscreen.hidden = true;
-    showStatus("小窓を表示中です。ホワサバを開いてください。");
+    showStatus("時計をフローティング表示中です。ホワサバを開いてください。");
   } else {
     player.pause();
     showPrepared();
