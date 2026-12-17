@@ -5,7 +5,7 @@
   <meta name="robots" content="noindex">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e1721">
-  <title>WOS Rally Clock | Whiteout Survival</title>
+  <title data-i18n="title">WOS Rally Clock | Whiteout Survival</title>
   <meta name="description" content="Set your rally and march times to estimate when your rally will arrive. Keep the clock visible over Whiteout Survival with Picture in Picture.">
   <meta name="apple-mobile-web-app-title" content="Rally Clock">
   <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48">
@@ -44,7 +44,12 @@
       margin-inline: auto;
       padding: 2rem max(1.25rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
     }
-    h1 { font-size: 1.7rem; margin: 0; letter-spacing: .015em; }
+    .heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; }
+    .languages { display:flex; background:#162532; border:1px solid var(--line); border-radius:.75rem; padding:3px; }
+    .languages button { min-height:2.35rem; min-width:4.15rem; padding:.35rem .55rem; background:transparent; color:#c9dde9; font-size:.84rem; border-radius:.55rem; font-weight:650; }
+    .languages button[aria-pressed="true"] { color:#0b2633; background:var(--accent); }
+    :lang(ja) .parameters { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); }
+    h1 { font-size: clamp(1.18rem, 5.6vw, 1.7rem); margin: 0; letter-spacing: .015em; }
     header p { font-size: .94rem; margin: .4rem 0 1.15rem; color: var(--muted); }
     .screen {
       aspect-ratio: 560 / 272;
@@ -118,51 +123,57 @@
 <body>
   <main>
     <header>
-      <h1>WOS Rally Clock</h1>
-      <p>See when your rally would arrive if you started now. Use Picture in Picture to keep both times visible while you play.</p>
+      <div class="heading">
+        <h1 data-i18n="heading">WOS Rally Clock</h1>
+        <div class="languages" role="group" data-label="language" aria-label="Language">
+          <button type="button" lang="ja" id="lang-ja" aria-pressed="false">日本語</button>
+          <button type="button" lang="en" id="lang-en" aria-pressed="true">English</button>
+        </div>
+      </div>
+      <p data-i18n="description">See when your rally would arrive if you started now. Use Picture in Picture to keep both times visible while you play.</p>
     </header>
 
     <div class="screen">
       <canvas id="clock" width="560" height="272" role="img" aria-label="Current time and estimated rally arrival"></canvas>
-      <video id="player" playsinline preload="auto" disableRemotePlayback aria-label="Floating rally clock" hidden></video>
+      <video id="player" playsinline preload="auto" disableRemotePlayback data-label="video" aria-label="Floating rally clock" hidden></video>
     </div>
 
     <form id="settings" novalidate>
       <fieldset id="fields">
         <div class="parameters">
           <fieldset>
-            <legend>Rally time</legend>
+            <legend data-i18n="rally">Rally time</legend>
             <div class="duration">
-              <input id="rally-min" type="number" min="0" max="999" step="1" value="5" inputmode="numeric" aria-label="Rally time in minutes" required><span>min</span>
+              <input id="rally-min" type="number" min="0" max="999" step="1" value="5" inputmode="numeric" data-label="rallyMinutes" aria-label="Rally time in minutes" required><span data-i18n="minutes">min</span>
             </div>
           </fieldset>
           <fieldset>
-            <legend>March time</legend>
+            <legend data-i18n="march">March time</legend>
             <div class="duration">
-              <input id="march-min" type="number" min="0" max="999" step="1" value="0" inputmode="numeric" aria-label="March time in minutes" required><span>min</span>
-              <input id="march-sec" type="number" min="0" max="59" step="1" value="36" inputmode="numeric" aria-label="March time in seconds" required><span>sec</span>
+              <input id="march-min" type="number" min="0" max="999" step="1" value="0" inputmode="numeric" data-label="marchMinutes" aria-label="March time in minutes" required><span data-i18n="minutes">min</span>
+              <input id="march-sec" type="number" min="0" max="59" step="1" value="36" inputmode="numeric" data-label="marchSeconds" aria-label="March time in seconds" required><span data-i18n="seconds">sec</span>
             </div>
           </fieldset>
         </div>
 
         <label class="option-row" for="zone">
-          <span class="field-label">Time zone</span>
+          <span class="field-label" data-i18n="zone">Time zone</span>
           <select id="zone">
-            <option value="UTC">Game time (UTC)</option>
-            <option value="JST">Japan time (JST)</option>
+            <option value="UTC" data-i18n="utc">Game time (UTC)</option>
+            <option value="JST" data-i18n="jst">Japan time (JST)</option>
           </select>
         </label>
       </fieldset>
 
       <div class="actions">
-        <button id="prepare" type="submit">Prepare clock</button>
-        <button id="float" type="button" hidden>Start Picture in Picture</button>
-        <button id="fullscreen" class="secondary" type="button" hidden>Open full screen</button>
-        <button id="renew" class="secondary" type="button" hidden>Rebuild clock</button>
+        <button id="prepare" type="submit" data-i18n="prepare">Prepare clock</button>
+        <button id="float" type="button" hidden data-i18n="float">Start Picture in Picture</button>
+        <button id="fullscreen" class="secondary" type="button" hidden data-i18n="fullscreen">Open full screen</button>
+        <button id="renew" class="secondary" type="button" hidden data-i18n="renew">Rebuild clock</button>
       </div>
       <p id="status" class="status" role="status"></p>
-      <p class="hint">Arrival is estimated using your device’s clock. Whiteout Survival uses its own clock, so your rally may arrive earlier or later.</p>
-      <p class="hint">On iPhone, open this page in Safari. The clock runs for up to 2 hours from the moment you start preparing it.</p>
+      <p class="hint" data-i18n="hint">Arrival is estimated using your device’s clock. Whiteout Survival uses its own clock, so your rally may arrive earlier or later.</p>
+      <p class="hint" data-i18n="safari">On iPhone, open this page in Safari. The clock runs for up to 2 hours from the moment you start preparing it.</p>
     </form>
   </main>
   <script type="module">
@@ -290,6 +301,102 @@ const renew = find("renew");
 const status = find("status");
 const durationInputs = ["rally-min", "march-min", "march-sec"].map(find);
 
+const translations = {
+  "en": {
+    "title": "WOS Rally Clock | Whiteout Survival",
+    "heading": "WOS Rally Clock",
+    "language": "Language",
+    "description": "See when your rally would arrive if you started now. Use Picture in Picture to keep both times visible while you play.",
+    "video": "Floating rally clock",
+    "rally": "Rally time",
+    "march": "March time",
+    "rallyMinutes": "Rally time in minutes",
+    "marchMinutes": "March time in minutes",
+    "marchSeconds": "March time in seconds",
+    "minutes": "min",
+    "seconds": "sec",
+    "zone": "Time zone",
+    "utc": "Game time (UTC)",
+    "jst": "Japan time (JST)",
+    "prepare": "Prepare clock",
+    "float": "Start Picture in Picture",
+    "fullscreen": "Open full screen",
+    "renew": "Rebuild clock",
+    "hint": "Arrival is estimated using your device’s clock. Whiteout Survival uses its own clock, so your rally may arrive earlier or later.",
+    "safari": "On iPhone, open this page in Safari. The clock runs for up to 2 hours from the moment you start preparing it.",
+    "now": "Now",
+    "arrival": "Arrival",
+    "ifNow": "If started now",
+    "timeLabel": "Current time ",
+    "arrivalLabel": ", estimated arrival ",
+    "notSet": "not set",
+    "separator": ", ",
+    "preparing": "Preparing clock…",
+    "expired": "This clock has expired. Tap “Prepare clock” to start again.",
+    "ready": "Tap “Start Picture in Picture”, then open Whiteout Survival. Clock ends at ",
+    "invalid": "Enter whole numbers for rally and march times. March seconds must be between 0 and 59.",
+    "error": "Couldn’t prepare the clock. Reopen this page in Safari and try again.",
+    "unsupported": "Picture in Picture couldn’t start in this browser. On iPhone, open this page in Safari.",
+    "fallback": "Tap “Open full screen”, then tap the Picture in Picture icon in the video controls.",
+    "floating": "Picture in Picture is on. Open Whiteout Survival."
+  },
+  "ja": {
+    "title": "ホワサバ 集結時計",
+    "heading": "ホワサバ 集結時計",
+    "language": "言語",
+    "description": "現在時刻と着弾予定時刻を、ゲーム画面の上にフローティング時計（ピクチャ・イン・ピクチャ）で表示できます。",
+    "video": "フローティング時計の動画",
+    "rally": "集結の準備時間",
+    "march": "行軍時間",
+    "rallyMinutes": "集結の準備時間（分）",
+    "marchMinutes": "行軍時間（分）",
+    "marchSeconds": "行軍時間（秒）",
+    "minutes": "分",
+    "seconds": "秒",
+    "zone": "表示する時刻",
+    "utc": "ゲーム内時刻（UTC）",
+    "jst": "日本時間（JST）",
+    "prepare": "時計を準備",
+    "float": "フローティング表示",
+    "fullscreen": "全画面で動画を開く",
+    "renew": "時計を再作成",
+    "hint": "※ 着弾予定は端末の時計を使った目安です。実際の着弾はホワサバのゲーム内時刻が基準のため、表示とずれることがあります。",
+    "safari": "iPhoneではSafariをご利用ください。フローティング時計は準備開始から最長2時間表示できます。",
+    "now": "現在時刻",
+    "arrival": "着弾予定",
+    "ifNow": "今押した場合",
+    "timeLabel": "現在時刻 ",
+    "arrivalLabel": "、着弾予定 ",
+    "notSet": "未設定",
+    "separator": "、",
+    "preparing": "時計を準備中…",
+    "expired": "フローティング時計の表示時間が終了しました。続けるには「時計を準備」を押してください。",
+    "ready": "「フローティング表示」を押してから、ホワサバを開いてください。表示期限 ",
+    "invalid": "準備時間と行軍時間は整数で入力してください。行軍の秒は0〜59です。",
+    "error": "時計の準備ができませんでした。Safariでページを開き直して、もう一度お試しください。",
+    "unsupported": "このブラウザではフローティング表示ができませんでした。iPhoneではSafariで開いてください。",
+    "fallback": "「全画面で動画を開く」を押して、動画のピクチャ・イン・ピクチャボタンを押してください。",
+    "floating": "時計をフローティング表示中です。ホワサバを開いてください。"
+  }
+};
+const languageButtons = [find("lang-ja"), find("lang-en")];
+let language = "en";
+let labels = translations.en;
+
+function applyLanguage() {
+  labels = translations[language];
+  document.documentElement.lang = language;
+  for (const item of document.querySelectorAll("[data-i18n]")) {
+    item.textContent = labels[item.dataset.i18n];
+  }
+  for (const item of document.querySelectorAll("[data-label]")) {
+    item.setAttribute("aria-label", labels[item.dataset.label]);
+  }
+  for (const button of languageButtons) {
+    button.setAttribute("aria-pressed", String(button.lang === language));
+  }
+}
+
 let movie = null;
 let pipCheck = null;
 let lastSecond = null;
@@ -325,13 +432,13 @@ function paintFace(context, zone) {
   context.textBaseline = "middle";
   context.font = "650 31px " + LABEL_FONT;
   context.fillStyle = WHITE;
-  context.fillText("Now", 30, 55, 142);
+  context.fillText(labels.now, 30, 55, 142);
   context.fillStyle = ICE;
-  context.fillText("Arrival", 30, 189, 142);
+  context.fillText(labels.arrival, 30, 189, 142);
   context.font = "500 21px " + LABEL_FONT;
   context.fillStyle = LABEL;
   context.fillText(zone, 31, 91);
-  context.fillText("If started now", 31, 225, 142);
+  context.fillText(labels.ifNow, 31, 225, 142);
 }
 
 function paintTimes(context, second, delay) {
@@ -360,7 +467,7 @@ function refreshPreview() {
   paintFace(preview, settings.zone);
   const { current, impact } = paintTimes(preview, second, settings.delay);
   canvas.setAttribute("aria-label",
-    "Current time " + current + ", estimated arrival " + (impact ?? "not set") + ", " + settings.zone);
+    labels.timeLabel + current + labels.arrivalLabel + (impact ?? labels.notSet) + labels.separator + settings.zone);
   lastSecond = second;
 }
 
@@ -406,6 +513,7 @@ function saveSettings() {
     [...durationInputs, find("zone")].map(input => [input.id, input.value])
   );
   try {
+    saved.language = language;
     localStorage.setItem("rally-overlay-settings-en-test", JSON.stringify(saved));
   } catch {
     // Time calculation also works with browser storage disabled.
@@ -416,6 +524,7 @@ function restoreSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem("rally-overlay-settings-en-test"));
     if (!saved) return;
+    if (saved.language === "ja" || saved.language === "en") language = saved.language;
     for (const input of durationInputs) {
       if (typeof saved[input.id] === "string") input.value = saved[input.id];
     }
@@ -588,7 +697,7 @@ async function encodeFast(settings, start) {
     }
     parts.push(concat(group));
     if (performance.now()-lastYield > 32 || end===VIDEO_SECONDS) {
-      showStatus("Preparing clock… " + Math.floor(end*100/VIDEO_SECONDS) + "%");
+      showStatus(labels.preparing + " " + Math.floor(end*100/VIDEO_SECONDS) + "%");
       await new Promise(resolve => setTimeout(resolve,0));
       lastYield = performance.now();
     }
@@ -656,7 +765,7 @@ async function encode(settings, config, start) {
         mediaParts.push(concat(group));
         group.length = 0;
         const percent = Math.floor((second + 1) * 100 / VIDEO_SECONDS);
-        const message = "Preparing clock… " + percent + "%";
+        const message = labels.preparing + " " + percent + "%";
         if (status.textContent !== message) showStatus(message);
       }
     }
@@ -721,7 +830,7 @@ function moviePosition(start, now = Date.now()) {
 function endDisplay() {
   if (!movie) return;
   releaseMovie();
-  showStatus("This clock has expired. Tap “Prepare clock” to start again.");
+  showStatus(labels.expired);
 }
 
 function syncPlayer() {
@@ -769,7 +878,21 @@ function showPrepared() {
   float.disabled = false;
   renew.hidden = false;
   const end = Math.floor(clockPosition(movie.start + VIDEO_SECONDS * SECOND, movie.zone));
-  showStatus("Tap “Start Picture in Picture”, then open Whiteout Survival. Clock ends at " + formatClock(end) + " " + movie.zone);
+  showStatus(labels.ready + formatClock(end) + " " + movie.zone);
+}
+
+for (const button of languageButtons) {
+  button.addEventListener("click", () => {
+    if (prepare.disabled || button.lang === language) return;
+    // The labels are part of the video itself. Rebuild only if already prepared.
+    const wasPrepared = Boolean(movie);
+    language = button.lang;
+    applyLanguage();
+    releaseMovie();
+    showStatus("");
+    saveSettings();
+    if (wasPrepared) form.requestSubmit();
+  });
 }
 
 form.addEventListener("input", () => {
@@ -783,15 +906,16 @@ form.addEventListener("submit", async event => {
   if (prepare.disabled || prepare.hidden) return;
   const settings = readSettings();
   if (settings.delay === null) {
-    showStatus("Enter whole numbers for rally and march times. March seconds must be between 0 and 59.");
+    showStatus(labels.invalid);
     durationInputs.find(input => !input.validity.valid)?.focus();
     return;
   }
 
+  for (const button of languageButtons) button.disabled = true;
   fields.disabled = true;
   prepare.disabled = true;
-  showStatus("Preparing clock…");
-  const signature = VIDEO_SECONDS + "/" + settings.zone + "/" + (settings.delay % SECONDS_PER_DAY);
+  showStatus(labels.preparing);
+  const signature = language + "/" + VIDEO_SECONDS + "/" + settings.zone + "/" + (settings.delay % SECONDS_PER_DAY);
   const database = await openClockCache().catch(() => null);
   try {
     const cached = !rebuildRequested && database && await readCachedParts(database, signature).catch(() => null);
@@ -827,9 +951,10 @@ form.addEventListener("submit", async event => {
   } catch (error) {
     console.error(error);
     releaseMovie();
-    showStatus("Couldn’t prepare the clock. Reopen this page in Safari and try again.");
+    showStatus(labels.error);
   } finally {
     database?.close();
+    for (const button of languageButtons) button.disabled = false;
     fields.disabled = false;
     prepare.disabled = false;
   }
@@ -840,8 +965,8 @@ function enableFallback() {
   player.controls = true;
   fullscreen.hidden = typeof player.webkitEnterFullscreen !== "function" && typeof player.requestFullscreen !== "function";
   showStatus(fullscreen.hidden
-    ? "Picture in Picture couldn’t start in this browser. On iPhone, open this page in Safari."
-    : "Tap “Open full screen”, then tap the Picture in Picture icon in the video controls.");
+    ? labels.unsupported
+    : labels.fallback);
 }
 
 float.addEventListener("click", () => {
@@ -880,7 +1005,7 @@ function handlePresentation() {
   if (isFloating()) {
     float.disabled = true;
     fullscreen.hidden = true;
-    showStatus("Picture in Picture is on. Open Whiteout Survival.");
+    showStatus(labels.floating);
   } else {
     player.pause();
     showPrepared();
@@ -907,6 +1032,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 restoreSettings();
+applyLanguage();
 refreshPreview();
 window.setInterval(refreshPreview, 200);
 
