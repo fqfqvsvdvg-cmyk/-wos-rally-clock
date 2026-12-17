@@ -1,32 +1,32 @@
 <!doctype html>
-<html lang="en">
+<html lang="ja">
 <head>
   <meta charset="utf-8">
   <meta name="robots" content="noindex">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e1721">
-  <title data-i18n="title">WOS Rally Clock | Whiteout Survival</title>
-  <meta name="description" content="Set your rally and march times to estimate when your rally will arrive. Keep the clock visible over Whiteout Survival with Picture in Picture.">
-  <meta name="apple-mobile-web-app-title" content="Rally Clock">
+  <title data-i18n="title">ホワサバ 集結時計</title>
+  <meta name="description" content="集結の準備時間と行軍時間を設定すると、現在時刻と着弾予定をフローティング時計で確認できます。日本語・英語に対応。">
+  <meta name="apple-mobile-web-app-title" content="集結時計">
   <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <meta property="og:type" content="website">
-  <meta property="og:locale" content="en_US">
-  <meta property="og:title" content="WOS Rally Clock | Whiteout Survival">
-  <meta property="og:description" content="If you start a rally now, when will it arrive? Keep the current time and your estimated arrival time visible while you play.">
+  <meta property="og:locale" content="ja_JP">
+  <meta property="og:title" content="ホワサバ 集結時計 | WOS Rally Clock">
+  <meta property="og:description" content="現在時刻と着弾予定を、ゲーム中もフローティング時計で確認できます。日本語・英語に対応。">
   <meta property="og:url" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/en-test.html">
   <meta property="og:image" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/icon-512.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="512">
   <meta property="og:image:height" content="512">
-  <meta property="og:image:alt" content="WOS Rally Clock icon">
+  <meta property="og:image:alt" content="ホワサバ 集結時計のアイコン">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="WOS Rally Clock | Whiteout Survival">
-  <meta name="twitter:description" content="Check the time and your rally’s estimated arrival in Picture in Picture while you play.">
+  <meta name="twitter:title" content="ホワサバ 集結時計 | WOS Rally Clock">
+  <meta name="twitter:description" content="現在時刻と着弾予定を、ゲーム中もフローティング時計で確認できます。日本語・英語に対応。">
   <meta name="twitter:image" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/icon-512.png">
-  <meta name="twitter:image:alt" content="WOS Rally Clock icon">
+  <meta name="twitter:image:alt" content="ホワサバ 集結時計のアイコン">
   <style>
     :root {
       color-scheme: dark;
@@ -52,6 +52,7 @@
     h1 { font-size: clamp(1.18rem, 5.6vw, 1.7rem); margin: 0; letter-spacing: .015em; }
     header p { font-size: .94rem; margin: .4rem 0 1.15rem; color: var(--muted); }
     .screen {
+      position: relative;
       aspect-ratio: 560 / 272;
       overflow: hidden;
       border-radius: 1rem;
@@ -60,6 +61,7 @@
       box-shadow: 0 .6rem 2.3rem #060c1359;
     }
     canvas, video { display: block; width: 100%; height: 100%; }
+    canvas { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
     video { object-fit: contain; }
     [hidden] { display: none !important; }
     form { margin-top: 1.3rem; }
@@ -124,56 +126,56 @@
   <main>
     <header>
       <div class="heading">
-        <h1 data-i18n="heading">WOS Rally Clock</h1>
-        <div class="languages" role="group" data-label="language" aria-label="Language">
-          <button type="button" lang="ja" id="lang-ja" aria-pressed="false">日本語</button>
-          <button type="button" lang="en" id="lang-en" aria-pressed="true">English</button>
+        <h1 data-i18n="heading">ホワサバ 集結時計</h1>
+        <div class="languages" role="group" data-label="language" aria-label="言語">
+          <button type="button" lang="ja" id="lang-ja" aria-pressed="true">日本語</button>
+          <button type="button" lang="en" id="lang-en" aria-pressed="false">English</button>
         </div>
       </div>
-      <p data-i18n="description">See when your rally would arrive if you started now. Use Picture in Picture to keep both times visible while you play.</p>
+      <p data-i18n="description">現在時刻と着弾予定時刻を、ゲーム画面の上にフローティング時計（ピクチャ・イン・ピクチャ）で表示できます。</p>
     </header>
 
     <div class="screen">
-      <canvas id="clock" width="560" height="272" role="img" aria-label="Current time and estimated rally arrival"></canvas>
-      <video id="player" playsinline preload="auto" disableRemotePlayback data-label="video" aria-label="Floating rally clock" hidden></video>
+      <canvas id="clock" width="560" height="272" role="img" aria-label="現在時刻と着弾予定のプレビュー"></canvas>
+      <video id="player" playsinline preload="auto" disableRemotePlayback data-label="video" aria-label="フローティング時計の動画" hidden></video>
     </div>
 
     <form id="settings" novalidate>
       <fieldset id="fields">
         <div class="parameters">
           <fieldset>
-            <legend data-i18n="rally">Rally time</legend>
+            <legend data-i18n="rally">集結の準備時間</legend>
             <div class="duration">
-              <input id="rally-min" type="number" min="0" max="999" step="1" value="5" inputmode="numeric" data-label="rallyMinutes" aria-label="Rally time in minutes" required><span data-i18n="minutes">min</span>
+              <input id="rally-min" type="number" min="0" max="999" step="1" value="5" inputmode="numeric" data-label="rallyMinutes" aria-label="集結の準備時間（分）" required><span data-i18n="minutes">分</span>
             </div>
           </fieldset>
           <fieldset>
-            <legend data-i18n="march">March time</legend>
+            <legend data-i18n="march">行軍時間</legend>
             <div class="duration">
-              <input id="march-min" type="number" min="0" max="999" step="1" value="0" inputmode="numeric" data-label="marchMinutes" aria-label="March time in minutes" required><span data-i18n="minutes">min</span>
-              <input id="march-sec" type="number" min="0" max="59" step="1" value="36" inputmode="numeric" data-label="marchSeconds" aria-label="March time in seconds" required><span data-i18n="seconds">sec</span>
+              <input id="march-min" type="number" min="0" max="999" step="1" value="0" inputmode="numeric" data-label="marchMinutes" aria-label="行軍時間（分）" required><span data-i18n="minutes">分</span>
+              <input id="march-sec" type="number" min="0" max="59" step="1" value="36" inputmode="numeric" data-label="marchSeconds" aria-label="行軍時間（秒）" required><span data-i18n="seconds">秒</span>
             </div>
           </fieldset>
         </div>
 
         <label class="option-row" for="zone">
-          <span class="field-label" data-i18n="zone">Time zone</span>
+          <span class="field-label" data-i18n="zone">表示する時刻</span>
           <select id="zone">
-            <option value="UTC" data-i18n="utc">Game time (UTC)</option>
-            <option value="JST" data-i18n="jst">Japan time (JST)</option>
+            <option value="JST" data-i18n="jst">日本時間（JST）</option>
+            <option value="UTC" data-i18n="utc">ゲーム内時刻（UTC）</option>
           </select>
         </label>
       </fieldset>
 
       <div class="actions">
-        <button id="prepare" type="submit" data-i18n="prepare">Prepare clock</button>
-        <button id="float" type="button" hidden data-i18n="float">Start Picture in Picture</button>
-        <button id="fullscreen" class="secondary" type="button" hidden data-i18n="fullscreen">Open full screen</button>
-        <button id="renew" class="secondary" type="button" hidden data-i18n="renew">Rebuild clock</button>
+        <button id="prepare" type="submit" data-i18n="prepare">時計を準備</button>
+        <button id="float" type="button" hidden data-i18n="float">フローティング表示</button>
+        <button id="fullscreen" class="secondary" type="button" hidden data-i18n="fullscreen">全画面で動画を開く</button>
+        <button id="renew" class="secondary" type="button" hidden data-i18n="renew">時計を再作成</button>
       </div>
       <p id="status" class="status" role="status"></p>
-      <p class="hint" data-i18n="hint">Arrival is estimated using your device’s clock. Whiteout Survival uses its own clock, so your rally may arrive earlier or later.</p>
-      <p class="hint" data-i18n="safari">On iPhone, open this page in Safari. The clock runs for up to 2 hours from the moment you start preparing it.</p>
+      <p class="hint" data-i18n="hint">※ 着弾予定は端末の時計を使った目安です。実際の着弾はホワサバのゲーム内時刻が基準のため、表示とずれることがあります。</p>
+      <p class="hint" data-i18n="safari">iPhoneではSafariをご利用ください。フローティング時計は準備開始から最長2時間表示できます。</p>
     </form>
   </main>
   <script type="module">
@@ -380,8 +382,8 @@ const translations = {
   }
 };
 const languageButtons = [find("lang-ja"), find("lang-en")];
-let language = "en";
-let labels = translations.en;
+let language = "ja";
+let labels = translations[language];
 
 function applyLanguage() {
   labels = translations[language];
@@ -461,8 +463,13 @@ function paintTimes(context, second, delay) {
 
 function refreshPreview() {
   if (canvas.hidden || document.hidden) return;
+  const now = Date.now();
+  if (movie && !prepare.disabled) {
+    const elapsed = moviePosition(movie.start, now);
+    if (elapsed < 0 || elapsed >= VIDEO_SECONDS) return endDisplay();
+  }
   const settings = readSettings();
-  const second = Math.floor(clockPosition(Date.now(), settings.zone));
+  const second = Math.floor(clockPosition(now, settings.zone));
   if (lastSecond === second) return;
   paintFace(preview, settings.zone);
   const { current, impact } = paintTimes(preview, second, settings.delay);
@@ -508,12 +515,20 @@ function releaseMovie() {
   refreshPreview();
 }
 
+// Keep incomplete edits out of the next session.
+const validDurations = {};
+function rememberDurations() {
+  for (const input of durationInputs) {
+    if (input.validity.valid && Number.isInteger(input.valueAsNumber)) {
+      validDurations[input.id] = input.value;
+    }
+  }
+}
+
 function saveSettings() {
-  const saved = Object.fromEntries(
-    [...durationInputs, find("zone")].map(input => [input.id, input.value])
-  );
+  rememberDurations();
+  const saved = { ...validDurations, zone: find("zone").value, language };
   try {
-    saved.language = language;
     localStorage.setItem("rally-overlay-settings-en-test", JSON.stringify(saved));
   } catch {
     // Time calculation also works with browser storage disabled.
@@ -526,7 +541,11 @@ function restoreSettings() {
     if (!saved) return;
     if (saved.language === "ja" || saved.language === "en") language = saved.language;
     for (const input of durationInputs) {
-      if (typeof saved[input.id] === "string") input.value = saved[input.id];
+      if (typeof saved[input.id] !== "string") continue;
+      input.value = saved[input.id];
+      if (!input.validity.valid || !Number.isInteger(input.valueAsNumber)) {
+        input.value = input.defaultValue;
+      }
     }
     if (saved.zone === "JST" || saved.zone === "UTC") find("zone").value = saved.zone;
   } catch {
@@ -847,8 +866,8 @@ function syncPlayer() {
 function loadMovie(blob, zone, start) {
   const url = URL.createObjectURL(blob);
   movie = { url, zone, start };
+  // Keep the live canvas above the paused video until playback starts.
   player.hidden = false;
-  canvas.hidden = true;
 
   return new Promise((resolve, reject) => {
     const deadline = window.setTimeout(() => onError(), 12000);
@@ -873,12 +892,16 @@ function loadMovie(blob, zone, start) {
 }
 
 function showPrepared() {
+  canvas.hidden = false;
+  player.controls = false;
+  fullscreen.hidden = true;
   prepare.hidden = true;
   float.hidden = false;
   float.disabled = false;
   renew.hidden = false;
   const end = Math.floor(clockPosition(movie.start + VIDEO_SECONDS * SECOND, movie.zone));
   showStatus(labels.ready + formatClock(end) + " " + movie.zone);
+  refreshPreview();
 }
 
 for (const button of languageButtons) {
@@ -972,6 +995,7 @@ function enableFallback() {
 float.addEventListener("click", () => {
   if (!syncPlayer()) return;
   clearPipCheck();
+  canvas.hidden = true;
   player.play().catch(enableFallback);
   try {
     if (player.webkitSupportsPresentationMode?.("picture-in-picture")) {
@@ -990,6 +1014,7 @@ float.addEventListener("click", () => {
 
 fullscreen.addEventListener("click", () => {
   if (!syncPlayer()) return;
+  canvas.hidden = true;
   player.play().catch(enableFallback);
   try {
     if (player.webkitEnterFullscreen) player.webkitEnterFullscreen();
@@ -1032,6 +1057,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 restoreSettings();
+rememberDurations();
 applyLanguage();
 refreshPreview();
 window.setInterval(refreshPreview, 200);
