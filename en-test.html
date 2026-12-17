@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1721">
+  <title>WOS Rally Clock | Whiteout Survival</title>
+  <meta name="description" content="Set your rally and march times to estimate when your rally will arrive. Keep the clock visible over Whiteout Survival with Picture in Picture.">
+  <meta name="apple-mobile-web-app-title" content="Rally Clock">
+  <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="WOS Rally Clock | Whiteout Survival">
+  <meta property="og:description" content="If you start a rally now, when will it arrive? Keep the current time and your estimated arrival time visible while you play.">
+  <meta property="og:url" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/en-test.html">
+  <meta property="og:image" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/icon-512.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="512">
+  <meta property="og:image:alt" content="WOS Rally Clock icon">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="WOS Rally Clock | Whiteout Survival">
+  <meta name="twitter:description" content="Check the time and your rally’s estimated arrival in Picture in Picture while you play.">
+  <meta name="twitter:image" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/icon-512.png">
+  <meta name="twitter:image:alt" content="WOS Rally Clock icon">
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", system-ui, sans-serif;
+      background: #0e1721;
+      color: #eef5fc;
+      --muted: #a7becd;
+      --line: #344a5b;
+      --accent: #a4e3fa;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main {
+      width: min(100%, 32rem);
+      margin-inline: auto;
+      padding: 2rem max(1.25rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+    }
+    h1 { font-size: 1.7rem; margin: 0; letter-spacing: .015em; }
+    header p { font-size: .94rem; margin: .4rem 0 1.15rem; color: var(--muted); }
+    .screen {
+      aspect-ratio: 560 / 272;
+      overflow: hidden;
+      border-radius: 1rem;
+      border: 1px solid var(--line);
+      background: #162532;
+      box-shadow: 0 .6rem 2.3rem #060c1359;
+    }
+    canvas, video { display: block; width: 100%; height: 100%; }
+    video { object-fit: contain; }
+    [hidden] { display: none !important; }
+    form { margin-top: 1.3rem; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    legend { padding: 0; }
+    .parameters {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: 1rem;
+      margin: 1.05rem 0;
+    }
+    .parameters legend, .field-label { display: block; font-size: .87rem; font-weight: 650; margin-bottom: .42rem; }
+    .duration { display: flex; align-items: center; gap: .32rem; }
+    .duration input { width: 100%; min-width: 0; }
+    .duration span { flex: none; font-size: .83rem; color: var(--muted); }
+    input[type="number"], select {
+      min-height: 2.8rem;
+      font: inherit;
+      font-size: 1rem;
+      color: inherit;
+      background: #162532;
+      border: 1px solid var(--line);
+      border-radius: .55rem;
+      padding: .48rem .6rem;
+    }
+    input[type="number"] { padding-inline: .38rem; text-align: center; font-variant-numeric: tabular-nums; appearance: textfield; }
+    input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+    .option-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    .option-row .field-label { margin: 0; }
+    select {
+      appearance: none;
+      padding-right: 2.25rem;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23a4e3fa' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right .65rem center;
+      background-size: 1rem;
+    }
+    .actions { margin-top: 1.2rem; display: grid; gap: .65rem; }
+    button {
+      min-height: 3.1rem;
+      padding: .7rem .8rem;
+      border: 1px solid transparent;
+      border-radius: .7rem;
+      font: inherit;
+      font-weight: 720;
+      color: #0b2633;
+      background: var(--accent);
+      cursor: pointer;
+    }
+    button.secondary { background: #172936; color: #d7eefb; border-color: var(--line); }
+    button:disabled, fieldset:disabled { opacity: .65; }
+    button:disabled { cursor: default; }
+    :focus-visible { outline: 2px solid #e4f7ff; outline-offset: 2px; }
+    .status { min-height: 1.25rem; margin: .7rem 0 0; font-size: .89rem; line-height: 1.5; color: var(--accent); }
+    .hint { color: var(--muted); font-size: .83rem; margin: .45rem 0 0; line-height: 1.55; }
+    @media (min-width: 38rem) {
+      main { padding-top: 3rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>WOS Rally Clock</h1>
+      <p>See when your rally would arrive if you started now. Use Picture in Picture to keep both times visible while you play.</p>
+    </header>
+
+    <div class="screen">
+      <canvas id="clock" width="560" height="272" role="img" aria-label="Current time and estimated rally arrival"></canvas>
+      <video id="player" playsinline preload="auto" disableRemotePlayback aria-label="Floating rally clock" hidden></video>
+    </div>
+
+    <form id="settings" novalidate>
+      <fieldset id="fields">
+        <div class="parameters">
+          <fieldset>
+            <legend>Rally time</legend>
+            <div class="duration">
+              <input id="rally-min" type="number" min="0" max="999" step="1" value="5" inputmode="numeric" aria-label="Rally time in minutes" required><span>min</span>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>March time</legend>
+            <div class="duration">
+              <input id="march-min" type="number" min="0" max="999" step="1" value="0" inputmode="numeric" aria-label="March time in minutes" required><span>min</span>
+              <input id="march-sec" type="number" min="0" max="59" step="1" value="36" inputmode="numeric" aria-label="March time in seconds" required><span>sec</span>
+            </div>
+          </fieldset>
+        </div>
+
+        <label class="option-row" for="zone">
+          <span class="field-label">Time zone</span>
+          <select id="zone">
+            <option value="UTC">Game time (UTC)</option>
+            <option value="JST">Japan time (JST)</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <div class="actions">
+        <button id="prepare" type="submit">Prepare clock</button>
+        <button id="float" type="button" hidden>Start Picture in Picture</button>
+        <button id="fullscreen" class="secondary" type="button" hidden>Open full screen</button>
+        <button id="renew" class="secondary" type="button" hidden>Rebuild clock</button>
+      </div>
+      <p id="status" class="status" role="status"></p>
+      <p class="hint">Arrival is estimated using your device’s clock. Whiteout Survival uses its own clock, so your rally may arrive earlier or later.</p>
+      <p class="hint">On iPhone, open this page in Safari. The clock runs for up to 2 hours from the moment you start preparing it.</p>
+    </form>
+  </main>
+  <script type="module">
+// Write a single H.264 track with one sample per second and the index before the media.
+const textEncoder = new TextEncoder();
+const tag = value => textEncoder.encode(value);
+const zeros = count => new Uint8Array(count);
+
+function concat(parts) {
+  const size = parts.reduce((total, part) => total + part.byteLength, 0);
+  const result = new Uint8Array(size);
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.byteLength;
+  }
+  return result;
+}
+
+function words(...values) {
+  const bytes = new Uint8Array(values.length * 2);
+  const view = new DataView(bytes.buffer);
+  values.forEach((value, index) => view.setUint16(index * 2, value));
+  return bytes;
+}
+
+function encodeLongs(values) {
+  const bytes = new Uint8Array(values.length * 4);
+  const view = new DataView(bytes.buffer);
+  values.forEach((value, index) => view.setUint32(index * 4, value));
+  return bytes;
+}
+
+function longs(...values) {
+  return encodeLongs(values);
+}
+
+function header(type, size) {
+  return concat([longs(size), tag(type)]);
+}
+
+function box(type, ...parts) {
+  const size = parts.reduce((total, part) => total + part.byteLength, 8);
+  return concat([header(type, size), ...parts]);
+}
+
+function fullBox(type, flags, ...parts) {
+  return box(type, longs(flags), ...parts);
+}
+
+function makeClockVideo(samples, mediaParts, avcConfig, width, height) {
+  if (!samples.length || !samples[0].key || !avcConfig?.byteLength) {
+    throw new Error("The H.264 track is incomplete.");
+  }
+
+  const fileType = box("ftyp", tag("isom"), longs(512), tag("isomiso2avc1mp41"));
+  const matrix = longs(65536, 0, 0, 0, 65536, 0, 0, 0, 0x40000000);
+  const timescale = 1000;
+  const duration = samples.length * timescale;
+  const movieHeader = fullBox("mvhd", 0, longs(0, 0, timescale, duration, 65536),
+    words(256, 0), zeros(8), matrix, zeros(24), longs(2));
+  const trackHeader = fullBox("tkhd", 7, longs(0, 0, 1, 0, duration),
+    zeros(16), matrix, longs(width * 65536, height * 65536));
+  const mediaHeader = fullBox("mdhd", 0, longs(0, 0, timescale, duration), words(0x55c4, 0));
+  const handler = fullBox("hdlr", 0, longs(0), tag("vide"), zeros(12), tag("VideoHandler\0"));
+  const videoHeader = fullBox("vmhd", 1, words(0, 0, 0, 0));
+  const dataReference = box("dinf", fullBox("dref", 0, longs(1), fullBox("url ", 1)));
+  const videoSample = box("avc1", zeros(6), words(1), zeros(16), words(width, height),
+    longs(0x00480000, 0x00480000, 0), words(1), zeros(32), words(24, 0xffff), box("avcC", avcConfig));
+
+  const description = fullBox("stsd", 0, longs(1), videoSample);
+  const timing = fullBox("stts", 0, longs(1, samples.length, timescale));
+  const chunkTable = fullBox("stsc", 0, longs(1, 1, samples.length, 1));
+  const lengths = samples.map(sample => sample.size);
+  const sizes = fullBox("stsz", 0, longs(0, samples.length), encodeLongs(lengths));
+  const keyFrames = [];
+  samples.forEach((sample, index) => {
+    if (sample.key) keyFrames.push(index + 1);
+  });
+  const sync = fullBox("stss", 0, longs(keyFrames.length), encodeLongs(keyFrames));
+
+  function movie(chunkOffset) {
+    const offset = fullBox("stco", 0, longs(1, chunkOffset));
+    const table = box("stbl", description, timing, chunkTable, sizes, offset, sync);
+    const info = box("minf", videoHeader, dataReference, table);
+    const media = box("mdia", mediaHeader, handler, info);
+    return box("moov", movieHeader, box("trak", trackHeader, media));
+  }
+
+  const mediaSize = lengths.reduce((sum, size) => sum + size, 8);
+  const chunkOffset = fileType.byteLength + movie(0).byteLength + 8;
+  return [fileType, movie(chunkOffset), header("mdat", mediaSize), ...mediaParts];
+}
+
+const SECOND = 1000;
+const SECONDS_PER_DAY = 24 * 60 * 60;
+const VIDEO_SECONDS = 2 * 60 * 60;
+const KEYFRAME_INTERVAL = 60;
+const FRAMES_PER_GROUP = 180;
+const VIDEO_WIDTH = 384;
+const VIDEO_HEIGHT = 192;
+const CLOCK_CACHE = "rally-clock-mp4-en-test-v1";
+const CLOCK_STORE = "parts";
+const WIDTH = 560;
+const HEIGHT = 272;
+const DIGITS_LEFT = 184;
+const DARK = "#162532";
+const WHITE = "#f1f7fc";
+const ICE = "#a4e3fa";
+const LABEL = "#adc3d1";
+const DIGITS = '700 66px ui-monospace, Menlo, Consolas, "Liberation Mono", monospace';
+const LABEL_FONT = '"Hiragino Sans", "Noto Sans CJK JP", system-ui, sans-serif';
+const TWO_DIGITS = Array.from({ length: 60 }, (_, value) => String(value).padStart(2, "0"));
+
+const find = id => document.getElementById(id);
+const canvas = find("clock");
+const preview = canvas.getContext("2d", { alpha: false });
+const player = find("player");
+const form = find("settings");
+const fields = find("fields");
+const prepare = find("prepare");
+const float = find("float");
+const fullscreen = find("fullscreen");
+const renew = find("renew");
+const status = find("status");
+const durationInputs = ["rally-min", "march-min", "march-sec"].map(find);
+
+let movie = null;
+let pipCheck = null;
+let lastSecond = null;
+let rebuildRequested = false;
+
+function clockPosition(timestamp, zone) {
+  const offset = zone === "JST" ? 9 * 60 * 60 : 0;
+  return (timestamp / SECOND + offset) % SECONDS_PER_DAY;
+}
+
+function formatClock(second) {
+  const hours = TWO_DIGITS[Math.floor(second / 3600) % 24];
+  const minutes = TWO_DIGITS[Math.floor(second / 60) % 60];
+  const seconds = TWO_DIGITS[second % 60];
+  return hours + ":" + minutes + ":" + seconds;
+}
+
+function readSettings() {
+  const zone = find("zone").value;
+  const valid = durationInputs.every(input => input.validity.valid);
+  const [rallyMin, marchMin, marchSec] = durationInputs.map(input => input.valueAsNumber);
+  return { zone, delay: valid ? (rallyMin + marchMin) * 60 + marchSec : null };
+}
+
+function paintFace(context, zone) {
+  context.fillStyle = DARK;
+  context.fillRect(0, 0, WIDTH, HEIGHT);
+
+  context.fillStyle = "#375467";
+  context.fillRect(26, 136, WIDTH - 52, 2);
+
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.font = "650 31px " + LABEL_FONT;
+  context.fillStyle = WHITE;
+  context.fillText("Now", 30, 55, 142);
+  context.fillStyle = ICE;
+  context.fillText("Arrival", 30, 189, 142);
+  context.font = "500 21px " + LABEL_FONT;
+  context.fillStyle = LABEL;
+  context.fillText(zone, 31, 91);
+  context.fillText("If started now", 31, 225, 142);
+}
+
+function paintTimes(context, second, delay) {
+  const current = formatClock(second);
+  const impact = delay === null ? null : formatClock(second + delay);
+  const textRight = WIDTH - 26;
+  const textWidth = textRight - DIGITS_LEFT;
+  context.fillStyle = DARK;
+  context.fillRect(DIGITS_LEFT, 0, WIDTH - DIGITS_LEFT, 136);
+  context.fillRect(DIGITS_LEFT, 138, WIDTH - DIGITS_LEFT, HEIGHT - 138);
+
+  context.textAlign = "right";
+  context.font = DIGITS;
+  context.fillStyle = WHITE;
+  context.fillText(current, textRight, 71, textWidth);
+  context.fillStyle = ICE;
+  context.fillText(impact ?? "--:--:--", textRight, 205, textWidth);
+  return { current, impact };
+}
+
+function refreshPreview() {
+  if (canvas.hidden || document.hidden) return;
+  const settings = readSettings();
+  const second = Math.floor(clockPosition(Date.now(), settings.zone));
+  if (lastSecond === second) return;
+  paintFace(preview, settings.zone);
+  const { current, impact } = paintTimes(preview, second, settings.delay);
+  canvas.setAttribute("aria-label",
+    "Current time " + current + ", estimated arrival " + (impact ?? "not set") + ", " + settings.zone);
+  lastSecond = second;
+}
+
+function showStatus(message) {
+  status.textContent = message;
+}
+
+function isFloating() {
+  return document.pictureInPictureElement === player || player.webkitPresentationMode === "picture-in-picture";
+}
+
+function clearPipCheck() {
+  window.clearTimeout(pipCheck);
+  pipCheck = null;
+}
+
+function releaseMovie() {
+  clearPipCheck();
+  if (document.pictureInPictureElement === player) document.exitPictureInPicture().catch(() => {});
+  if (player.webkitPresentationMode === "picture-in-picture") player.webkitSetPresentationMode("inline");
+
+  if (movie) {
+    const { url } = movie;
+    movie = null;
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+    URL.revokeObjectURL(url);
+  }
+  player.hidden = true;
+  player.controls = false;
+  canvas.hidden = false;
+  prepare.hidden = false;
+  float.hidden = true;
+  fullscreen.hidden = true;
+  renew.hidden = true;
+  lastSecond = null;
+  refreshPreview();
+}
+
+function saveSettings() {
+  const saved = Object.fromEntries(
+    [...durationInputs, find("zone")].map(input => [input.id, input.value])
+  );
+  try {
+    localStorage.setItem("rally-overlay-settings-en-test", JSON.stringify(saved));
+  } catch {
+    // Time calculation also works with browser storage disabled.
+  }
+}
+
+function restoreSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("rally-overlay-settings-en-test"));
+    if (!saved) return;
+    for (const input of durationInputs) {
+      if (typeof saved[input.id] === "string") input.value = saved[input.id];
+    }
+    if (saved.zone === "JST" || saved.zone === "UTC") find("zone").value = saved.zone;
+  } catch {
+    // Keep the defaults if saved settings cannot be read.
+  }
+}
+
+// The fast path uses the same face and fonts as the preview. Fit each
+// numeral into two 16px macroblocks and keep the original 2:1 video ratio.
+const FAST_GROUP = 120;
+const DIGIT_OFFSETS = [0,2,6,8,12,14];
+function clockSheet(zone) {
+  const w = 448, h = 224;
+  const sheet = document.createElement("canvas");
+  sheet.width = w;
+  sheet.height = h + 128;
+  const c = sheet.getContext("2d", {alpha:false, willReadFrequently:true});
+  c.fillStyle = DARK;
+  c.fillRect(0, 0, w, sheet.height);
+  const sx = w / WIDTH, sy = h / HEIGHT;
+  c.scale(sx, sy);
+  paintFace(c, zone);
+  c.font = DIGITS;
+  c.textAlign = "center";
+  const rows = [{x:176,y:32}, {x:176,y:144}];
+  const centers = [71,205];
+  for (let r = 0; r < 2; r++) {
+    const {x,y} = rows[r];
+    c.fillStyle = r ? ICE : WHITE;
+    const atlasY = (h + 64*r - y) / sy + centers[r];
+    for (const dx of [80,176]) c.fillText(":", (x+dx-1)/sx, centers[r]);
+    for (let n=0; n<10; n++) {
+      c.fillText(String(n), (32*n+15)/sx, atlasY, 32/sx);
+    }
+  }
+  return {w,h,sheet,rows};
+}
+
+// H.264 Constrained Baseline. The cropped rows below the visible image hold
+// both digit sets. Inter frames copy changed 16x16 tiles by motion vector.
+// No background timers or per-frame hardware encoder calls are needed.
+class Bits {
+  constructor(){this.buf=new Uint8Array(262144);this.reset()}
+  reset(){this.n=0;this.bit=0}
+  put(v,count=1){
+    for(let i=count-1;i>=0;i--){
+      if(!this.bit)this.buf[this.n]=0;
+      this.buf[this.n]|=((v>>>i)&1)<<(7-this.bit);
+      if(++this.bit===8){this.bit=0;this.n++}
+    }
+  }
+  ue(v){const len=31-Math.clz32(v+1);this.put(v+1,len*2+1)}
+  se(v){this.ue(v>0?2*v-1:-2*v)}
+  pcm(block){if(this.bit){this.n++;this.bit=0}this.buf.set(block,this.n);this.n+=384}
+  finish(type){
+    this.put(1);
+    const len=this.n+(this.bit?1:0);
+    const out=new Uint8Array(2*len+1);
+    out[0]=type;
+    let off=1,zeros=0;
+    for(let i=0;i<len;i++){
+      const v=this.buf[i];
+      if(zeros===2 && v<=3){out[off++]=3;zeros=0}
+      out[off++]=v; zeros=v===0?zeros+1:0;
+    }
+    this.reset();
+    return out.subarray(0,off);
+  }
+}
+function avcConfig(cols,rows){
+  const b=new Bits();
+  b.put(66,8); b.put(192,8); b.put(31,8); b.ue(0);
+  b.ue(0); b.ue(2); b.ue(1); b.put(0);
+  b.ue(cols-1); b.ue(rows+8-1); b.put(1); b.put(1);
+  b.put(1); b.ue(0); b.ue(0); b.ue(0); b.ue(64); b.put(0);
+  const sps=b.finish(0x67);
+  b.ue(0); b.ue(0); b.put(0,2); b.ue(0); b.ue(0); b.ue(0);
+  b.put(0,3); b.se(0); b.se(0); b.se(0); b.put(1); b.put(0,2);
+  const pps=b.finish(0x68);
+  return concat([Uint8Array.of(1,66,192,31,255,225),words(sps.length),sps,Uint8Array.of(1),words(pps.length),pps]);
+}
+function blocks(sheet){
+  const w=sheet.width,h=sheet.height;
+  const pixels=sheet.getContext("2d").getImageData(0,0,w,h).data;
+  const tiles=[];
+  for(let y=0;y<h;y+=16)for(let x=0;x<w;x+=16){
+    const tile=new Uint8Array(384);
+    for(let j=0;j<16;j+=2)for(let i=0;i<16;i+=2){
+      let cb=0,cr=0;
+      for(let v=0;v<2;v++)for(let u=0;u<2;u++){
+        const k=4*((y+j+v)*w+x+i+u);
+        const r=pixels[k],g=pixels[k+1],b=pixels[k+2];
+        tile[(j+v)*16+i+u]=16+Math.round(.257*r+.504*g+.098*b);
+        cb+=-.148*r-.291*g+.439*b;
+        cr+=.439*r-.368*g-.071*b;
+      }
+      tile[256+4*j+i/2]=128+Math.round(cb/4);
+      tile[320+4*j+i/2]=128+Math.round(cr/4);
+    }
+    tiles.push(tile);
+  }
+  return tiles;
+}
+function median(a,b,c){return a+b+c-Math.min(a,b,c)-Math.max(a,b,c)}
+function clockFrameEncoder(layout){
+  const {w,h,sheet,rows}=layout;
+  const cols=w/16, visible=cols*h/16, tiles=blocks(sheet);
+  const current=new Int16Array(tiles.length).map((_,i)=>i);
+  const prev=current.slice(), vx=new Int16Array(visible),vy=vx.slice();
+  const bits=new Bits();
+  function frame(index,t,delay){
+    const key=index%FAST_GROUP===0;
+    for(let r=0;r<2;r++){
+      const str=formatClock(t+r*delay).replace(/:/g, "");
+      const base=(rows[r].y*cols+rows[r].x)/16;
+      for(let j=0;j<DIGIT_OFFSETS.length;j++){
+        const dst=base+DIGIT_OFFSETS[j],src=visible+r*4*cols+2*Number(str[j]);
+        for(let v=0;v<4;v++){
+          current[dst+v*cols]=src+v*cols;
+          current[dst+v*cols+1]=src+v*cols+1;
+        }
+      }
+    }
+    bits.ue(0);bits.ue(key?2:0);bits.ue(0);bits.put((index%FAST_GROUP)&15,4);
+    if(key){bits.ue((index/FAST_GROUP)&1);bits.put(0,2)}
+    else bits.put(0,3);
+    bits.se(0);bits.ue(1); // no deblocking across tile edges
+    if(key){
+      for(const src of current){bits.ue(25);bits.pcm(tiles[src])}
+    }else{
+      let run=0;
+      for(let i=0;i<visible;i++){
+        const x=i%cols,y=Math.floor(i/cols);
+        const left=x?i-1:-1, up=i-cols, diag=up+(x+1<cols?1:-1);
+        // P-skip predicts zero when either neighbor has zero motion.
+        const moved=current[i]!==prev[i];
+        const zeroSkip=!x||!y||(!vx[left]&&!vy[left])||(!vx[up]&&!vy[up]);
+        if(!moved && zeroSkip){vx[i]=vy[i]=0;run++;continue}
+        const dx=moved?64*(current[i]%cols-x):0;
+        const dy=moved?64*(Math.floor(current[i]/cols)-y):0;
+        const px=y?median(vx[left]||0,vx[up],vx[diag]):vx[left]||0;
+        const py=y?median(vy[left]||0,vy[up],vy[diag]):vy[left]||0;
+        bits.ue(run);run=0;bits.ue(0);
+        bits.se(dx-px);bits.se(dy-py);bits.ue(0);
+        vx[i]=dx;vy[i]=dy;
+      }
+      bits.ue(run+tiles.length-visible);
+    }
+    prev.set(current);
+    return bits.finish(key?0x65:0x41);
+  }
+  return {frame,config:avcConfig(cols,h/16)};
+}
+
+async function encodeFast(settings, start) {
+  const layout = clockSheet(settings.zone);
+  const {frame,config} = clockFrameEncoder(layout);
+  const samples = [], parts = [];
+  const first = Math.floor(clockPosition(start,settings.zone));
+  let lastYield = performance.now();
+  for (let i=0; i<VIDEO_SECONDS; i+=FAST_GROUP) {
+    const group = [];
+    const end = Math.min(VIDEO_SECONDS, i+FAST_GROUP);
+    for (let j=i; j<end; j++) {
+      const nal = frame(j, first+j, settings.delay);
+      samples.push({key:j===i,size:nal.length+4});
+      group.push(longs(nal.length),nal);
+    }
+    parts.push(concat(group));
+    if (performance.now()-lastYield > 32 || end===VIDEO_SECONDS) {
+      showStatus("Preparing clock… " + Math.floor(end*100/VIDEO_SECONDS) + "%");
+      await new Promise(resolve => setTimeout(resolve,0));
+      lastYield = performance.now();
+    }
+  }
+  return makeClockVideo(samples,parts,config,layout.w,layout.h);
+}
+
+async function chooseEncoder() {
+  if (typeof VideoEncoder !== "function" || typeof VideoFrame !== "function") return null;
+  for (const codec of ["avc1.42001f", "avc1.42e01f", "avc1.42001e"]) {
+    const config = {
+      codec, width: VIDEO_WIDTH, height: VIDEO_HEIGHT, framerate: 1,
+      bitrate: 40000, latencyMode: "realtime", avc: { format: "avc" }
+    };
+    const result = await VideoEncoder.isConfigSupported(config);
+    if (result.supported) return config;
+  }
+  return null;
+}
+
+async function encode(settings, config, start) {
+  const surface = document.createElement("canvas");
+  surface.width = VIDEO_WIDTH;
+  surface.height = VIDEO_HEIGHT;
+  const context = surface.getContext("2d", { alpha: false });
+  context.scale(VIDEO_WIDTH / WIDTH, VIDEO_HEIGHT / HEIGHT);
+  paintFace(context, settings.zone);
+  const samples = [];
+  const mediaParts = [];
+  const group = [];
+  let avcConfig;
+  let failure;
+  const encoder = new VideoEncoder({
+    error(error) { failure = error; },
+    output(chunk, metadata) {
+      const description = metadata?.decoderConfig?.description;
+      if (!avcConfig && description) {
+        avcConfig = ArrayBuffer.isView(description)
+          ? new Uint8Array(description.buffer, description.byteOffset, description.byteLength).slice()
+          : new Uint8Array(description).slice();
+      }
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      const index = Math.round(chunk.timestamp / 1000000);
+      samples.push({ size: data.byteLength, index, key: chunk.type === "key" });
+      group.push(data);
+    }
+  });
+
+  try {
+    encoder.configure(config);
+    const firstSecond = clockPosition(start, settings.zone);
+    for (let second = 0; second < VIDEO_SECONDS; second++) {
+      paintTimes(context, firstSecond + second, settings.delay);
+      const frame = new VideoFrame(surface, { timestamp: second * 1000000, duration: 1000000 });
+      try {
+        encoder.encode(frame, { keyFrame: second % KEYFRAME_INTERVAL === 0 });
+      } finally {
+        frame.close();
+      }
+
+      if ((second + 1) % FRAMES_PER_GROUP === 0) {
+        await encoder.flush();
+        if (failure) throw failure;
+        mediaParts.push(concat(group));
+        group.length = 0;
+        const percent = Math.floor((second + 1) * 100 / VIDEO_SECONDS);
+        const message = "Preparing clock… " + percent + "%";
+        if (status.textContent !== message) showStatus(message);
+      }
+    }
+  } finally {
+    if (encoder.state !== "closed") encoder.close();
+  }
+  if (samples.length !== VIDEO_SECONDS || samples.some((sample, index) => sample.index !== index)) {
+    throw new Error("The video encoder skipped or reordered clock frames.");
+  }
+  return makeClockVideo(samples, mediaParts, avcConfig, VIDEO_WIDTH, VIDEO_HEIGHT);
+}
+
+function openClockCache() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(CLOCK_CACHE, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(CLOCK_STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error("Clock storage is busy."));
+  });
+}
+
+function readCachedParts(database, signature) {
+  return new Promise((resolve, reject) => {
+    const store = database.transaction(CLOCK_STORE).objectStore(CLOCK_STORE);
+    const metadata = store.get("settings");
+    metadata.onerror = () => reject(metadata.error);
+    metadata.onsuccess = () => {
+      const record = metadata.result;
+      const elapsed = moviePosition(record?.start);
+      if (record?.signature !== signature || !Number.isFinite(elapsed) || elapsed < 0 || elapsed >= VIDEO_SECONDS) {
+        resolve(null);
+        return;
+      }
+      const parts = store.getAll(IDBKeyRange.bound(0, Number.MAX_SAFE_INTEGER));
+      parts.onerror = () => reject(parts.error);
+      parts.onsuccess = () => resolve(parts.result.length > 3 ? { parts: parts.result, start: record.start } : null);
+    };
+  });
+}
+
+function cacheParts(database, signature, start, parts) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(CLOCK_STORE, "readwrite");
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+    const store = transaction.objectStore(CLOCK_STORE);
+    store.clear();
+    store.put({ signature, start }, "settings");
+    parts.forEach((part, index) => store.put(part, index));
+  });
+}
+
+function movieBlob(parts) {
+  return new Blob(parts, { type: "video/mp4" });
+}
+
+function moviePosition(start, now = Date.now()) {
+  return (now - start) / SECOND;
+}
+
+function endDisplay() {
+  if (!movie) return;
+  releaseMovie();
+  showStatus("This clock has expired. Tap “Prepare clock” to start again.");
+}
+
+function syncPlayer() {
+  if (!movie) return false;
+  const elapsed = moviePosition(movie.start);
+  if (elapsed < 0 || elapsed >= VIDEO_SECONDS) {
+    endDisplay();
+    return false;
+  }
+  player.currentTime = elapsed;
+  return true;
+}
+
+function loadMovie(blob, zone, start) {
+  const url = URL.createObjectURL(blob);
+  movie = { url, zone, start };
+  player.hidden = false;
+  canvas.hidden = true;
+
+  return new Promise((resolve, reject) => {
+    const deadline = window.setTimeout(() => onError(), 12000);
+    function finish() {
+      window.clearTimeout(deadline);
+      player.removeEventListener("loadedmetadata", onReady);
+      player.removeEventListener("error", onError);
+    }
+    function onReady() {
+      finish();
+      resolve();
+    }
+    function onError() {
+      finish();
+      reject(new Error("The generated video could not be opened."));
+    }
+    player.addEventListener("loadedmetadata", onReady);
+    player.addEventListener("error", onError);
+    player.src = url;
+    player.load();
+  });
+}
+
+function showPrepared() {
+  prepare.hidden = true;
+  float.hidden = false;
+  float.disabled = false;
+  renew.hidden = false;
+  const end = Math.floor(clockPosition(movie.start + VIDEO_SECONDS * SECOND, movie.zone));
+  showStatus("Tap “Start Picture in Picture”, then open Whiteout Survival. Clock ends at " + formatClock(end) + " " + movie.zone);
+}
+
+form.addEventListener("input", () => {
+  releaseMovie();
+  showStatus("");
+  saveSettings();
+});
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (prepare.disabled || prepare.hidden) return;
+  const settings = readSettings();
+  if (settings.delay === null) {
+    showStatus("Enter whole numbers for rally and march times. March seconds must be between 0 and 59.");
+    durationInputs.find(input => !input.validity.valid)?.focus();
+    return;
+  }
+
+  fields.disabled = true;
+  prepare.disabled = true;
+  showStatus("Preparing clock…");
+  const signature = VIDEO_SECONDS + "/" + settings.zone + "/" + (settings.delay % SECONDS_PER_DAY);
+  const database = await openClockCache().catch(() => null);
+  try {
+    const cached = !rebuildRequested && database && await readCachedParts(database, signature).catch(() => null);
+    rebuildRequested = false;
+    if (cached) {
+      try {
+        await loadMovie(movieBlob(cached.parts), settings.zone, cached.start);
+      } catch {
+        releaseMovie();
+      }
+    }
+    if (movie && syncPlayer()) {
+      showPrepared();
+      return;
+    }
+
+    let start = Math.floor(Date.now() / SECOND) * SECOND;
+    let parts;
+    try {
+      parts = await encodeFast(settings, start);
+      await loadMovie(movieBlob(parts), settings.zone, start);
+    } catch (error) {
+      // Retain the original encoding path for incompatible decoders.
+      releaseMovie();
+      const config = await chooseEncoder();
+      if (!config) throw error;
+      start = Math.floor(Date.now() / SECOND) * SECOND;
+      parts = await encode(settings, config, start);
+      await loadMovie(movieBlob(parts), settings.zone, start);
+    }
+    if (database) void cacheParts(database, signature, start, parts).catch(() => {});
+    if (syncPlayer()) showPrepared();
+  } catch (error) {
+    console.error(error);
+    releaseMovie();
+    showStatus("Couldn’t prepare the clock. Reopen this page in Safari and try again.");
+  } finally {
+    database?.close();
+    fields.disabled = false;
+    prepare.disabled = false;
+  }
+});
+
+function enableFallback() {
+  if (!movie || isFloating()) return;
+  player.controls = true;
+  fullscreen.hidden = typeof player.webkitEnterFullscreen !== "function" && typeof player.requestFullscreen !== "function";
+  showStatus(fullscreen.hidden
+    ? "Picture in Picture couldn’t start in this browser. On iPhone, open this page in Safari."
+    : "Tap “Open full screen”, then tap the Picture in Picture icon in the video controls.");
+}
+
+float.addEventListener("click", () => {
+  if (!syncPlayer()) return;
+  clearPipCheck();
+  player.play().catch(enableFallback);
+  try {
+    if (player.webkitSupportsPresentationMode?.("picture-in-picture")) {
+      player.webkitSetPresentationMode("picture-in-picture");
+    } else if (document.pictureInPictureEnabled && player.requestPictureInPicture) {
+      player.requestPictureInPicture().catch(enableFallback);
+    } else {
+      enableFallback();
+      return;
+    }
+    pipCheck = window.setTimeout(enableFallback, 1900);
+  } catch {
+    enableFallback();
+  }
+});
+
+fullscreen.addEventListener("click", () => {
+  if (!syncPlayer()) return;
+  player.play().catch(enableFallback);
+  try {
+    if (player.webkitEnterFullscreen) player.webkitEnterFullscreen();
+    else player.requestFullscreen().catch(enableFallback);
+  } catch {
+    enableFallback();
+  }
+});
+
+function handlePresentation() {
+  if (!movie) return;
+  clearPipCheck();
+  if (isFloating()) {
+    float.disabled = true;
+    fullscreen.hidden = true;
+    showStatus("Picture in Picture is on. Open Whiteout Survival.");
+  } else {
+    player.pause();
+    showPrepared();
+  }
+}
+
+player.addEventListener("enterpictureinpicture", handlePresentation);
+player.addEventListener("leavepictureinpicture", handlePresentation);
+player.addEventListener("webkitpresentationmodechanged", () => {
+  if (player.webkitPresentationMode !== "fullscreen") handlePresentation();
+});
+player.addEventListener("play", syncPlayer);
+player.addEventListener("ended", endDisplay);
+renew.addEventListener("click", () => {
+  rebuildRequested = true;
+  releaseMovie();
+  showStatus("");
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    syncPlayer();
+    refreshPreview();
+  }
+});
+
+restoreSettings();
+refreshPreview();
+window.setInterval(refreshPreview, 200);
+
+</script>
+</body>
+</html>
+
