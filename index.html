@@ -198,6 +198,7 @@
         <li><span data-i18n="hint">着弾予定は端末の時計から計算しています。実際の着弾はゲーム内時刻が基準のため、表示はあくまで目安としてご利用ください。</span></li>
         <li><span><span id="auto-hint" data-i18n="durationHint">フローティング時計は2時間ごとに自動更新されます。</span> <span data-i18n="caution">端末の状態によっては、ブラウザの処理が止まったり、ピクチャ・イン・ピクチャ（PiP）が解除されたりすることがあります。</span></span></li>
         <li><span data-i18n="settingsHint">変更した設定は自動で保存されます。次回も同じ端末・ブラウザで開くと、前回の設定が引き継がれます。</span></li>
+        <li><span data-i18n="countHint">利用状況の確認のため、ページの表示回数とフローティング時計の起動回数だけを集計します。</span></li>
       </ul>
     </section>
   </main>
@@ -363,6 +364,7 @@ const translations = {
     "fullscreen": "Open full screen",
     "renew": "Rebuild clock",
     "notesHeading": "Please note",
+    "countHint": "We count only page views and successful Picture in Picture starts to understand how the clock is used.",
     "settingsHint": "Your settings are saved automatically and restored the next time you open this page in the same browser on the same device.",
     "hint": "The arrival time is an estimate based on your device’s clock. Actual arrivals follow the in-game clock and may differ.",
     "durationHint": "The floating clock refreshes automatically every 2 hours.",
@@ -408,6 +410,7 @@ const translations = {
     "fullscreen": "全画面で動画を開く",
     "renew": "時計を再作成",
     "notesHeading": "注意事項",
+    "countHint": "利用状況の確認のため、ページの表示回数とフローティング時計の起動回数だけを集計します。",
     "settingsHint": "変更した設定は自動で保存されます。次回も同じ端末・ブラウザで開くと、前回の設定が引き継がれます。",
     "hint": "着弾予定は端末の時計から計算しています。実際の着弾はゲーム内時刻が基準のため、表示はあくまで目安としてご利用ください。",
     "durationHint": "フローティング時計は2時間ごとに自動更新されます。",
@@ -449,6 +452,30 @@ function applyLanguage() {
   for (const button of languageButtons) {
     button.setAttribute("aria-pressed", String(button.lang === language));
   }
+}
+
+// Best-effort, one-way counts. Never send timing settings, IDs or the page URL.
+const countScope = window.location?.hash === "#usage-check" ? "check" : "live";
+let pageCounted = false;
+
+function countUsage(event) {
+  try {
+    const loc = window.location;
+    if (loc?.origin !== "https://fqfqvsvdvg-cmyk.github.io" ||
+        !["/-wos-rally-clock/", "/-wos-rally-clock/index.html"].includes(loc.pathname)) return;
+    void window.fetch("https://wos-rally-counts.puty-wan.chatgpt.site/v1/" + countScope + "/" + event, {
+      method: "POST", mode: "cors", credentials: "omit", referrerPolicy: "no-referrer",
+      keepalive: true, redirect: "error"
+    }).catch(() => {});
+  } catch {
+    // A blocked or unavailable collector must never interrupt the clock.
+  }
+}
+
+function countVisiblePage() {
+  if (pageCounted || document.hidden || document.prerendering) return;
+  pageCounted = true;
+  countUsage("view");
 }
 
 let movie = null;
@@ -1238,6 +1265,7 @@ function manualNotice() {
 }
 
 function showPrepared() {
+  movie.pipCounted = false;
   canvas.hidden = false;
   player.controls = false;
   fullscreen.hidden = true;
@@ -1370,6 +1398,11 @@ function enableFallback() {
 function updatePlayStatus() {
   if (movie?.ready && isFloating()) {
     showStatus((player.paused ? labels.paused : labels.floating) + manualNotice());
+    // Standard PiP and WebKit can report the same entry more than once.
+    if (!player.paused && !movie.pipCounted) {
+      movie.pipCounted = true;
+      countUsage("pip");
+    }
   }
 }
 
@@ -1442,6 +1475,7 @@ renew.addEventListener("click", () => {
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
+    countVisiblePage();
     if (!movie?.source || !player.paused) syncPlayer();
     refreshPreview();
   }
@@ -1452,6 +1486,8 @@ rememberDurations();
 applyLanguage();
 refreshPreview();
 window.setInterval(refreshPreview, 200);
+countVisiblePage();
+if (document.prerendering) document.addEventListener("prerenderingchange", countVisiblePage, { once: true });
 
 </script>
 </body>
