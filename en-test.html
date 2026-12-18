@@ -153,7 +153,7 @@
             <legend data-i18n="march">行軍時間</legend>
             <div class="duration">
               <input id="march-min" type="number" min="0" max="999" step="1" value="0" inputmode="numeric" data-label="marchMinutes" aria-label="行軍時間（分）" required><span data-i18n="minutes">分</span>
-              <input id="march-sec" type="number" min="0" max="59" step="1" value="36" inputmode="numeric" data-label="marchSeconds" aria-label="行軍時間（秒）" required><span data-i18n="seconds">秒</span>
+              <input id="march-sec" type="number" min="0" max="59999" step="1" value="36" inputmode="numeric" data-label="marchSeconds" aria-label="行軍時間（秒）" required><span data-i18n="seconds">秒</span>
             </div>
           </fieldset>
         </div>
@@ -302,6 +302,7 @@ const fullscreen = find("fullscreen");
 const renew = find("renew");
 const status = find("status");
 const durationInputs = ["rally-min", "march-min", "march-sec"].map(find);
+const [rallyMinutes, marchMinutes, marchSeconds] = durationInputs;
 
 const translations = {
   "en": {
@@ -336,7 +337,7 @@ const translations = {
     "preparing": "Preparing clock…",
     "expired": "This clock has expired. Tap “Prepare clock” to start again.",
     "ready": "Tap “Start Picture in Picture”, then open Whiteout Survival. Clock ends at ",
-    "invalid": "Enter whole numbers for rally and march times. March seconds must be between 0 and 59.",
+    "invalid": "Use whole numbers from 0 up. Rally time can be up to 999 minutes and march time up to 999 minutes 59 seconds.",
     "error": "Couldn’t prepare the clock. Reopen this page in Safari and try again.",
     "unsupported": "Picture in Picture couldn’t start in this browser. On iPhone, open this page in Safari.",
     "fallback": "Tap “Open full screen”, then tap the Picture in Picture icon in the video controls.",
@@ -374,7 +375,7 @@ const translations = {
     "preparing": "時計を準備中…",
     "expired": "フローティング時計の表示時間が終了しました。続けるには「時計を準備」を押してください。",
     "ready": "「フローティング表示」を押してから、ホワサバを開いてください。表示期限 ",
-    "invalid": "準備時間と行軍時間は整数で入力してください。行軍の秒は0〜59です。",
+    "invalid": "時間は0以上の整数で入力してください。集結は999分、行軍は合計999分59秒までです。",
     "error": "時計の準備ができませんでした。Safariでページを開き直して、もう一度お試しください。",
     "unsupported": "このブラウザではフローティング表示ができませんでした。iPhoneではSafariで開いてください。",
     "fallback": "「全画面で動画を開く」を押して、動画のピクチャ・イン・ピクチャボタンを押してください。",
@@ -416,11 +417,35 @@ function formatClock(second) {
   return hours + ":" + minutes + ":" + seconds;
 }
 
+function validDuration(input) {
+  return input.validity.valid && Number.isInteger(input.valueAsNumber);
+}
+
+// Preview and storage use the total immediately. Only rewrite the inputs on commit.
+function readMarch() {
+  if (!validDuration(marchMinutes) || !validDuration(marchSeconds)) return null;
+  const seconds = marchSeconds.valueAsNumber;
+  const total = marchMinutes.valueAsNumber * 60 + seconds;
+  if (total > Number(marchMinutes.max) * 60 + 59) return null;
+  return {
+    total,
+    minutes: String(Math.floor(total / 60)),
+    seconds: seconds >= 60 ? TWO_DIGITS[total % 60] : marchSeconds.value
+  };
+}
+
+function normalizeMarch() {
+  const march = readMarch();
+  if (!march || marchSeconds.valueAsNumber < 60) return;
+  marchMinutes.value = march.minutes;
+  marchSeconds.value = march.seconds;
+}
+
 function readSettings() {
   const zone = find("zone").value;
-  const valid = durationInputs.every(input => input.validity.valid);
-  const [rallyMin, marchMin, marchSec] = durationInputs.map(input => input.valueAsNumber);
-  return { zone, delay: valid ? (rallyMin + marchMin) * 60 + marchSec : null };
+  const march = readMarch();
+  const delay = march && validDuration(rallyMinutes) ? rallyMinutes.valueAsNumber * 60 + march.total : null;
+  return { zone, delay };
 }
 
 function paintFace(context, zone) {
@@ -518,10 +543,11 @@ function releaseMovie() {
 // Keep incomplete edits out of the next session.
 const validDurations = {};
 function rememberDurations() {
-  for (const input of durationInputs) {
-    if (input.validity.valid && Number.isInteger(input.valueAsNumber)) {
-      validDurations[input.id] = input.value;
-    }
+  if (validDuration(rallyMinutes)) validDurations[rallyMinutes.id] = rallyMinutes.value;
+  const march = readMarch();
+  if (march) {
+    validDurations[marchMinutes.id] = march.minutes;
+    validDurations[marchSeconds.id] = march.seconds;
   }
 }
 
@@ -543,10 +569,13 @@ function restoreSettings() {
     for (const input of durationInputs) {
       if (typeof saved[input.id] !== "string") continue;
       input.value = saved[input.id];
-      if (!input.validity.valid || !Number.isInteger(input.valueAsNumber)) {
-        input.value = input.defaultValue;
-      }
+      if (!validDuration(input)) input.value = input.defaultValue;
     }
+    if (!readMarch()) {
+      marchMinutes.value = marchMinutes.defaultValue;
+      marchSeconds.value = marchSeconds.defaultValue;
+    }
+    normalizeMarch();
     if (saved.zone === "JST" || saved.zone === "UTC") find("zone").value = saved.zone;
   } catch {
     // Keep the defaults if saved settings cannot be read.
@@ -909,6 +938,7 @@ for (const button of languageButtons) {
     if (prepare.disabled || button.lang === language) return;
     // The labels are part of the video itself. Rebuild only if already prepared.
     const wasPrepared = Boolean(movie);
+    normalizeMarch();
     language = button.lang;
     applyLanguage();
     releaseMovie();
@@ -916,6 +946,11 @@ for (const button of languageButtons) {
     saveSettings();
     if (wasPrepared) form.requestSubmit();
   });
+}
+
+for (const input of [marchMinutes, marchSeconds]) {
+  input.addEventListener("blur", normalizeMarch);
+  input.addEventListener("change", normalizeMarch);
 }
 
 form.addEventListener("input", () => {
@@ -927,10 +962,11 @@ form.addEventListener("input", () => {
 form.addEventListener("submit", async event => {
   event.preventDefault();
   if (prepare.disabled || prepare.hidden) return;
+  normalizeMarch();
   const settings = readSettings();
   if (settings.delay === null) {
     showStatus(labels.invalid);
-    durationInputs.find(input => !input.validity.valid)?.focus();
+    (durationInputs.find(input => !validDuration(input)) || marchSeconds).focus();
     return;
   }
 
