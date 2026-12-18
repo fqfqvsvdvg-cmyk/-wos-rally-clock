@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e1721">
   <title data-i18n="title">ホワサバ 集結時計</title>
-  <meta name="description" content="集結の準備時間と行軍時間を設定すると、ゲーム画面の上にフローティング時計で現在時刻と着弾予定時刻を表示できます。">
+  <meta name="description" content="今、集結を出したら何時に着く？ 集結時間と行軍時間を入れておけば、ゲーム中もフローティング時計で今の時刻と着弾予定を確認できます。">
   <meta name="apple-mobile-web-app-title" content="集結時計">
   <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:title" content="ホワサバ 集結時計">
-  <meta property="og:description" content="今、集結を始めたら何時に着く？ フローティング時計で、ゲーム中も現在時刻と着弾予定時刻を確認できます。">
+  <meta property="og:description" content="今、集結を出したら何時に着く？ 集結時間と行軍時間を入れておけば、ゲーム中もフローティング時計で今の時刻と着弾予定を確認できます。">
   <meta property="og:url" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/">
   <meta property="og:image" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/rally-clock-share.jpg">
   <meta property="og:image:type" content="image/jpeg">
@@ -25,7 +25,7 @@
   <meta property="og:image:alt" content="ホワサバ 集結時計の表示例。現在時刻は12時58分33秒、着弾予定は13時04分09秒。">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ホワサバ 集結時計">
-  <meta name="twitter:description" content="集結の準備時間と行軍時間から、着弾予定を計算。ゲーム中もフローティング時計で確認できます。">
+  <meta name="twitter:description" content="今、集結を出したら何時に着く？ 集結時間と行軍時間を入れておけば、ゲーム中もフローティング時計で今の時刻と着弾予定を確認できます。">
   <meta name="twitter:image" content="https://fqfqvsvdvg-cmyk.github.io/-wos-rally-clock/rally-clock-share.jpg">
   <meta name="twitter:image:alt" content="雪山と時計のマーク、現在時刻と着弾予定の表示例">
   <style>
@@ -148,7 +148,7 @@
           <button type="button" lang="en" id="lang-en" aria-pressed="false">English</button>
         </div>
       </div>
-      <p data-i18n="description">現在時刻と着弾予定時刻を、ゲーム画面の上にフローティング時計（ピクチャ・イン・ピクチャ）で表示できます。</p>
+      <p data-i18n="description">集結画面で時間が見づらかったので、今の時刻と着弾予定が一緒に見える時計を作りました。</p>
     </header>
 
     <div class="screen">
@@ -195,10 +195,10 @@
     <section class="notes" aria-labelledby="notes-heading">
       <h2 id="notes-heading" data-i18n="notesHeading">注意事項</h2>
       <ul role="list">
-        <li><span data-i18n="hint">着弾予定は端末の時計から計算しています。実際の着弾はゲーム内時刻が基準のため、表示はあくまで目安としてご利用ください。</span></li>
-        <li><span><span id="auto-hint" data-i18n="durationHint">フローティング時計は2時間ごとに自動更新されます。</span> <span data-i18n="caution">端末の状態によっては、ブラウザの処理が止まったり、ピクチャ・イン・ピクチャ（PiP）が解除されたりすることがあります。</span></span></li>
-        <li><span data-i18n="settingsHint">変更した設定は自動で保存されます。次回も同じ端末・ブラウザで開くと、前回の設定が引き継がれます。</span></li>
-        <li><span data-i18n="countHint">利用状況の確認のため、ページの表示回数とフローティング時計の起動回数だけを集計します。</span></li>
+        <li><span data-i18n="hint">実際の着弾はゲーム内の時計が基準です。ここでは端末の時計で計算しているので、着弾合わせの目安にしてください。</span></li>
+        <li><span><span id="auto-hint" data-i18n="durationHint">フローティング時計は2時間ごとに自動で更新されます。</span> <span data-i18n="caution">端末の状態によっては、ブラウザが一時停止したり、ピクチャ・イン・ピクチャ（PiP）が切れたりします。集結を出す前に、秒が進んでいるか確認を。</span></span></li>
+        <li><span data-i18n="settingsHint">設定は自動で保存されます。同じ端末とブラウザなら、次からは入力し直さずに使えます。</span></li>
+        <li><span data-i18n="countHint">ページを開いた回数と、フローティング表示に成功した回数だけを集計しています。</span></li>
       </ul>
     </section>
   </main>
@@ -347,7 +347,7 @@ const translations = {
     "title": "WOS Rally Clock | Whiteout Survival",
     "heading": "WOS Rally Clock",
     "language": "Language",
-    "description": "See when your rally would arrive if you started now. Use Picture in Picture to keep both times visible while you play.",
+    "description": "I made this so I could check the time and see when my rally would hit without leaving the rally screen.",
     "video": "Floating rally clock",
     "rally": "Rally time",
     "march": "March time",
@@ -364,10 +364,10 @@ const translations = {
     "fullscreen": "Open full screen",
     "renew": "Rebuild clock",
     "notesHeading": "Please note",
-    "countHint": "We count only page views and successful Picture in Picture starts to understand how the clock is used.",
-    "settingsHint": "Your settings are saved automatically and restored the next time you open this page in the same browser on the same device.",
-    "hint": "The arrival time is an estimate based on your device’s clock. Actual arrivals follow the in-game clock and may differ.",
-    "durationHint": "The floating clock refreshes automatically every 2 hours.",
+    "countHint": "I only count page views and successful Picture in Picture starts.",
+    "settingsHint": "Your settings are saved automatically for your next visit on the same device and browser.",
+    "hint": "This clock uses your device’s time. The game uses its own clock, so treat the arrival time as an estimate when you’re syncing rallies.",
+    "durationHint": "The floating clock refreshes every 2 hours.",
     "now": "Now",
     "arrival": "Arrival",
     "rallyLabel": "Rally ",
@@ -385,7 +385,7 @@ const translations = {
     "fallback": "Tap “Open full screen”, then tap the Picture in Picture icon in the video controls.",
     "floating": "Picture in Picture is on. Open Whiteout Survival.",
     "paused": "The clock is paused. Press play in the floating window to sync it with the current time.",
-    "caution": "Your device may suspend the browser or close Picture in Picture (PiP).",
+    "caution": "Your device may pause the browser or close Picture in Picture (PiP). Check that the seconds are ticking before you start a rally.",
     "manual": "Auto-refresh is unavailable. The clock runs for up to 2 hours, until ",
     "ended": "Auto-refresh stopped. Tap “Prepare clock” to restart."
   },
@@ -393,7 +393,7 @@ const translations = {
     "title": "ホワサバ 集結時計",
     "heading": "ホワサバ 集結時計",
     "language": "言語",
-    "description": "現在時刻と着弾予定時刻を、ゲーム画面の上にフローティング時計（ピクチャ・イン・ピクチャ）で表示できます。",
+    "description": "集結画面で時間が見づらかったので、今の時刻と着弾予定が一緒に見える時計を作りました。",
     "video": "フローティング時計の動画",
     "rally": "集結の準備時間",
     "march": "行軍時間",
@@ -410,10 +410,10 @@ const translations = {
     "fullscreen": "全画面で動画を開く",
     "renew": "時計を再作成",
     "notesHeading": "注意事項",
-    "countHint": "利用状況の確認のため、ページの表示回数とフローティング時計の起動回数だけを集計します。",
-    "settingsHint": "変更した設定は自動で保存されます。次回も同じ端末・ブラウザで開くと、前回の設定が引き継がれます。",
-    "hint": "着弾予定は端末の時計から計算しています。実際の着弾はゲーム内時刻が基準のため、表示はあくまで目安としてご利用ください。",
-    "durationHint": "フローティング時計は2時間ごとに自動更新されます。",
+    "countHint": "ページを開いた回数と、フローティング表示に成功した回数だけを集計しています。",
+    "settingsHint": "設定は自動で保存されます。同じ端末とブラウザなら、次からは入力し直さずに使えます。",
+    "hint": "実際の着弾はゲーム内の時計が基準です。ここでは端末の時計で計算しているので、着弾合わせの目安にしてください。",
+    "durationHint": "フローティング時計は2時間ごとに自動で更新されます。",
     "now": "現在時刻",
     "arrival": "着弾予定",
     "rallyLabel": "集結",
@@ -431,7 +431,7 @@ const translations = {
     "fallback": "「全画面で動画を開く」を押して、動画のピクチャ・イン・ピクチャボタンを押してください。",
     "floating": "時計をフローティング表示中です。ホワサバを開いてください。",
     "paused": "時計は一時停止中です。小窓の再生ボタンを押すと、現在時刻に戻ります。",
-    "caution": "端末の状態によっては、ブラウザの処理が止まったり、ピクチャ・イン・ピクチャ（PiP）が解除されたりすることがあります。",
+    "caution": "端末の状態によっては、ブラウザが一時停止したり、ピクチャ・イン・ピクチャ（PiP）が切れたりします。集結を出す前に、秒が進んでいるか確認を。",
     "manual": "この環境では自動更新を利用できません。最大2時間表示できます。表示期限 ",
     "ended": "自動更新が停止しました。「時計を準備」を押して再開してください。"
   }
