@@ -5,7 +5,7 @@
   <meta name="robots" content="noindex">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e1721">
-  <title>ホワサバ 集結時計</title>
+  <title data-i18n="title">ホワサバ 集結時計</title>
   <meta name="description" content="集結の準備時間と行軍時間を設定すると、ゲーム画面の上にフローティング時計で現在時刻と着弾予定時刻を表示できます。">
   <meta name="apple-mobile-web-app-title" content="集結時計">
   <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48">
@@ -45,9 +45,15 @@
       margin-inline: auto;
       padding: 2rem max(1.25rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
     }
-    h1 { font-size: 1.7rem; margin: 0; letter-spacing: .015em; }
+    .heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; }
+    .languages { display:flex; background:#162532; border:1px solid var(--line); border-radius:.75rem; padding:3px; }
+    .languages button { min-height:2.35rem; min-width:4.15rem; padding:.35rem .55rem; background:transparent; color:#c9dde9; font-size:.84rem; border-radius:.55rem; font-weight:650; }
+    .languages button[aria-pressed="true"] { color:#0b2633; background:var(--accent); }
+    :lang(ja) .parameters { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); }
+    h1 { font-size: clamp(1.18rem, 5.6vw, 1.7rem); margin: 0; letter-spacing: .015em; }
     header p { font-size: .94rem; margin: .4rem 0 1.15rem; color: var(--muted); }
     .screen {
+      position: relative;
       aspect-ratio: 560 / 272;
       overflow: hidden;
       border-radius: 1rem;
@@ -56,6 +62,7 @@
       box-shadow: 0 .6rem 2.3rem #060c1359;
     }
     canvas, video { display: block; width: 100%; height: 100%; }
+    canvas { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
     video { object-fit: contain; }
     [hidden] { display: none !important; }
     form { margin-top: 1.3rem; }
@@ -63,7 +70,7 @@
     legend { padding: 0; }
     .parameters {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
       gap: 1rem;
       margin: 1.05rem 0;
     }
@@ -119,51 +126,57 @@
 <body>
   <main>
     <header>
-      <h1>ホワサバ 集結時計</h1>
-      <p>現在時刻と着弾予定時刻を、ゲーム画面の上にフローティング時計（ピクチャ・イン・ピクチャ）で表示できます。</p>
+      <div class="heading">
+        <h1 data-i18n="heading">ホワサバ 集結時計</h1>
+        <div class="languages" role="group" data-label="language" aria-label="言語">
+          <button type="button" lang="ja" id="lang-ja" aria-pressed="true">日本語</button>
+          <button type="button" lang="en" id="lang-en" aria-pressed="false">English</button>
+        </div>
+      </div>
+      <p data-i18n="description">現在時刻と着弾予定時刻を、ゲーム画面の上にフローティング時計（ピクチャ・イン・ピクチャ）で表示できます。</p>
     </header>
 
     <div class="screen">
       <canvas id="clock" width="560" height="272" role="img" aria-label="現在時刻と着弾予定のプレビュー"></canvas>
-      <video id="player" playsinline preload="auto" disableRemotePlayback aria-label="フローティング時計の動画" hidden></video>
+      <video id="player" playsinline preload="auto" disableRemotePlayback data-label="video" aria-label="フローティング時計の動画" hidden></video>
     </div>
 
     <form id="settings" novalidate>
       <fieldset id="fields">
         <div class="parameters">
           <fieldset>
-            <legend>集結の準備時間</legend>
+            <legend data-i18n="rally">集結の準備時間</legend>
             <div class="duration">
-              <input id="rally-min" type="number" min="0" max="999" step="1" value="5" inputmode="numeric" aria-label="集結の準備時間（分）" required><span>分</span>
+              <input id="rally-min" type="number" min="0" max="999" step="1" value="5" inputmode="numeric" data-label="rallyMinutes" aria-label="集結の準備時間（分）" required><span data-i18n="minutes">分</span>
             </div>
           </fieldset>
           <fieldset>
-            <legend>行軍時間</legend>
+            <legend data-i18n="march">行軍時間</legend>
             <div class="duration">
-              <input id="march-min" type="number" min="0" max="999" step="1" value="0" inputmode="numeric" aria-label="行軍時間（分）" required><span>分</span>
-              <input id="march-sec" type="number" min="0" max="59" step="1" value="36" inputmode="numeric" aria-label="行軍時間（秒）" required><span>秒</span>
+              <input id="march-min" type="number" min="0" max="999" step="1" value="0" inputmode="numeric" data-label="marchMinutes" aria-label="行軍時間（分）" required><span data-i18n="minutes">分</span>
+              <input id="march-sec" type="number" min="0" max="59999" step="1" value="36" inputmode="numeric" data-label="marchSeconds" aria-label="行軍時間（秒）" required><span data-i18n="seconds">秒</span>
             </div>
           </fieldset>
         </div>
 
         <label class="option-row" for="zone">
-          <span class="field-label">表示する時刻</span>
+          <span class="field-label" data-i18n="zone">表示する時刻</span>
           <select id="zone">
-            <option value="JST">日本時間（JST）</option>
-            <option value="UTC">ゲーム内時刻（UTC）</option>
+            <option value="JST" data-i18n="jst">日本時間（JST）</option>
+            <option value="UTC" data-i18n="utc">ゲーム内時刻（UTC）</option>
           </select>
         </label>
       </fieldset>
 
       <div class="actions">
-        <button id="prepare" type="submit">時計を準備</button>
-        <button id="float" type="button" hidden>フローティング表示</button>
-        <button id="fullscreen" class="secondary" type="button" hidden>全画面で動画を開く</button>
-        <button id="renew" class="secondary" type="button" hidden>時計を再作成</button>
+        <button id="prepare" type="submit" data-i18n="prepare">時計を準備</button>
+        <button id="float" type="button" hidden data-i18n="float">フローティング表示</button>
+        <button id="fullscreen" class="secondary" type="button" hidden data-i18n="fullscreen">全画面で動画を開く</button>
+        <button id="renew" class="secondary" type="button" hidden data-i18n="renew">時計を再作成</button>
       </div>
       <p id="status" class="status" role="status"></p>
-      <p class="hint">※ 着弾予定は端末の時計を使った目安です。実際の着弾はホワサバのゲーム内時刻が基準のため、表示とずれることがあります。</p>
-      <p class="hint">iPhoneではSafariをご利用ください。フローティング時計は準備開始から最長2時間表示できます。</p>
+      <p class="hint" data-i18n="hint">※ 着弾予定は端末の時計を使った目安です。実際の着弾はホワサバのゲーム内時刻が基準のため、表示とずれることがあります。</p>
+      <p class="hint" data-i18n="durationHint">フローティング時計は準備開始から最長2時間表示できます。</p>
     </form>
   </main>
   <script type="module">
@@ -275,7 +288,7 @@ const WHITE = "#f1f7fc";
 const ICE = "#a4e3fa";
 const LABEL = "#adc3d1";
 const DIGITS = '700 66px ui-monospace, Menlo, Consolas, "Liberation Mono", monospace';
-const JAPANESE = '"Hiragino Sans", "Noto Sans CJK JP", system-ui, sans-serif';
+const LABEL_FONT = '"Hiragino Sans", "Noto Sans CJK JP", system-ui, sans-serif';
 const TWO_DIGITS = Array.from({ length: 60 }, (_, value) => String(value).padStart(2, "0"));
 
 const find = id => document.getElementById(id);
@@ -290,6 +303,103 @@ const fullscreen = find("fullscreen");
 const renew = find("renew");
 const status = find("status");
 const durationInputs = ["rally-min", "march-min", "march-sec"].map(find);
+const [rallyMinutes, marchMinutes, marchSeconds] = durationInputs;
+
+const translations = {
+  "en": {
+    "title": "WOS Rally Clock | Whiteout Survival",
+    "heading": "WOS Rally Clock",
+    "language": "Language",
+    "description": "See when your rally would arrive if you started now. Use Picture in Picture to keep both times visible while you play.",
+    "video": "Floating rally clock",
+    "rally": "Rally time",
+    "march": "March time",
+    "rallyMinutes": "Rally time in minutes",
+    "marchMinutes": "March time in minutes",
+    "marchSeconds": "March time in seconds",
+    "minutes": "min",
+    "seconds": "sec",
+    "zone": "Time zone",
+    "utc": "Game time (UTC)",
+    "jst": "Japan time (JST)",
+    "prepare": "Prepare clock",
+    "float": "Start Picture in Picture",
+    "fullscreen": "Open full screen",
+    "renew": "Rebuild clock",
+    "hint": "Arrival is estimated using your device’s clock. Whiteout Survival uses its own clock, so your rally may arrive earlier or later.",
+    "durationHint": "The floating clock runs for up to 2 hours from the start of preparation.",
+    "now": "Now",
+    "arrival": "Arrival",
+    "ifNow": "If started now",
+    "timeLabel": "Current time ",
+    "arrivalLabel": ", estimated arrival ",
+    "notSet": "not set",
+    "separator": ", ",
+    "preparing": "Preparing clock…",
+    "expired": "This clock has expired. Tap “Prepare clock” to start again.",
+    "ready": "Tap “Start Picture in Picture”, then open Whiteout Survival. Clock ends at ",
+    "invalid": "Use whole numbers from 0 up. Rally time can be up to 999 minutes and march time up to 999 minutes 59 seconds.",
+    "error": "Couldn’t prepare the clock. Reload the page and try again.",
+    "unsupported": "Couldn’t start Picture in Picture. Try a browser that supports it.",
+    "fallback": "Tap “Open full screen”, then tap the Picture in Picture icon in the video controls.",
+    "floating": "Picture in Picture is on. Open Whiteout Survival."
+  },
+  "ja": {
+    "title": "ホワサバ 集結時計",
+    "heading": "ホワサバ 集結時計",
+    "language": "言語",
+    "description": "現在時刻と着弾予定時刻を、ゲーム画面の上にフローティング時計（ピクチャ・イン・ピクチャ）で表示できます。",
+    "video": "フローティング時計の動画",
+    "rally": "集結の準備時間",
+    "march": "行軍時間",
+    "rallyMinutes": "集結の準備時間（分）",
+    "marchMinutes": "行軍時間（分）",
+    "marchSeconds": "行軍時間（秒）",
+    "minutes": "分",
+    "seconds": "秒",
+    "zone": "表示する時刻",
+    "utc": "ゲーム内時刻（UTC）",
+    "jst": "日本時間（JST）",
+    "prepare": "時計を準備",
+    "float": "フローティング表示",
+    "fullscreen": "全画面で動画を開く",
+    "renew": "時計を再作成",
+    "hint": "※ 着弾予定は端末の時計を使った目安です。実際の着弾はホワサバのゲーム内時刻が基準のため、表示とずれることがあります。",
+    "durationHint": "フローティング時計は準備開始から最長2時間表示できます。",
+    "now": "現在時刻",
+    "arrival": "着弾予定",
+    "ifNow": "今押した場合",
+    "timeLabel": "現在時刻 ",
+    "arrivalLabel": "、着弾予定 ",
+    "notSet": "未設定",
+    "separator": "、",
+    "preparing": "時計を準備中…",
+    "expired": "フローティング時計の表示時間が終了しました。続けるには「時計を準備」を押してください。",
+    "ready": "「フローティング表示」を押してから、ホワサバを開いてください。表示期限 ",
+    "invalid": "時間は0以上の整数で入力してください。集結は999分、行軍は合計999分59秒までです。",
+    "error": "時計を準備できませんでした。ページを再読み込みして、もう一度お試しください。",
+    "unsupported": "フローティング表示を開始できませんでした。ピクチャ・イン・ピクチャに対応したブラウザでお試しください。",
+    "fallback": "「全画面で動画を開く」を押して、動画のピクチャ・イン・ピクチャボタンを押してください。",
+    "floating": "時計をフローティング表示中です。ホワサバを開いてください。"
+  }
+};
+const languageButtons = [find("lang-ja"), find("lang-en")];
+let language = "ja";
+let labels = translations[language];
+
+function applyLanguage() {
+  labels = translations[language];
+  document.documentElement.lang = language;
+  for (const item of document.querySelectorAll("[data-i18n]")) {
+    item.textContent = labels[item.dataset.i18n];
+  }
+  for (const item of document.querySelectorAll("[data-label]")) {
+    item.setAttribute("aria-label", labels[item.dataset.label]);
+  }
+  for (const button of languageButtons) {
+    button.setAttribute("aria-pressed", String(button.lang === language));
+  }
+}
 
 let movie = null;
 let pipCheck = null;
@@ -308,11 +418,46 @@ function formatClock(second) {
   return hours + ":" + minutes + ":" + seconds;
 }
 
+function validDuration(input) {
+  return input.validity.valid && Number.isInteger(input.valueAsNumber);
+}
+
+// Preview and storage use the total immediately. Only rewrite the inputs on commit.
+function readMarch() {
+  if (!validDuration(marchSeconds)) return null;
+  const seconds = marchSeconds.valueAsNumber;
+  // 60 or more means the full march duration in seconds. Ignore any old minutes.
+  if (seconds >= 60) {
+    return {
+      total: seconds,
+      minutes: String(Math.floor(seconds / 60)),
+      seconds: TWO_DIGITS[seconds % 60]
+    };
+  }
+  if (!validDuration(marchMinutes)) return null;
+  const minutes = marchMinutes.valueAsNumber;
+  // Keep a previously formatted remainder (e.g. 2 min 00 s) on blur and reload.
+  const twoDigitRemainder = minutes > 0 && marchSeconds.value.length === 2;
+  return {
+    total: minutes * 60 + seconds,
+    minutes: String(minutes),
+    seconds: twoDigitRemainder ? TWO_DIGITS[seconds] : String(seconds)
+  };
+}
+
+function normalizeDurations() {
+  if (validDuration(rallyMinutes)) rallyMinutes.value = String(rallyMinutes.valueAsNumber);
+  const march = readMarch();
+  if (!march) return;
+  marchMinutes.value = march.minutes;
+  marchSeconds.value = march.seconds;
+}
+
 function readSettings() {
   const zone = find("zone").value;
-  const valid = durationInputs.every(input => input.validity.valid);
-  const [rallyMin, marchMin, marchSec] = durationInputs.map(input => input.valueAsNumber);
-  return { zone, delay: valid ? (rallyMin + marchMin) * 60 + marchSec : null };
+  const march = readMarch();
+  const delay = march && validDuration(rallyMinutes) ? rallyMinutes.valueAsNumber * 60 + march.total : null;
+  return { zone, delay };
 }
 
 function paintFace(context, zone) {
@@ -324,15 +469,15 @@ function paintFace(context, zone) {
 
   context.textAlign = "left";
   context.textBaseline = "middle";
-  context.font = "650 31px " + JAPANESE;
+  context.font = "650 31px " + LABEL_FONT;
   context.fillStyle = WHITE;
-  context.fillText("現在時刻", 30, 55);
+  context.fillText(labels.now, 30, 55, 142);
   context.fillStyle = ICE;
-  context.fillText("着弾予定", 30, 189);
-  context.font = "500 21px " + JAPANESE;
+  context.fillText(labels.arrival, 30, 189, 142);
+  context.font = "500 21px " + LABEL_FONT;
   context.fillStyle = LABEL;
   context.fillText(zone, 31, 91);
-  context.fillText("今押した場合", 31, 225);
+  context.fillText(labels.ifNow, 31, 225, 142);
 }
 
 function paintTimes(context, second, delay) {
@@ -355,13 +500,18 @@ function paintTimes(context, second, delay) {
 
 function refreshPreview() {
   if (canvas.hidden || document.hidden) return;
+  const now = Date.now();
+  if (movie && !prepare.disabled) {
+    const elapsed = moviePosition(movie.start, now);
+    if (elapsed < 0 || elapsed >= VIDEO_SECONDS) return endDisplay();
+  }
   const settings = readSettings();
-  const second = Math.floor(clockPosition(Date.now(), settings.zone));
+  const second = Math.floor(clockPosition(now, settings.zone));
   if (lastSecond === second) return;
   paintFace(preview, settings.zone);
   const { current, impact } = paintTimes(preview, second, settings.delay);
   canvas.setAttribute("aria-label",
-    "現在時刻 " + current + "、着弾予定 " + (impact ?? "未設定") + "、" + settings.zone);
+    labels.timeLabel + current + labels.arrivalLabel + (impact ?? labels.notSet) + labels.separator + settings.zone);
   lastSecond = second;
 }
 
@@ -402,10 +552,20 @@ function releaseMovie() {
   refreshPreview();
 }
 
+// Keep incomplete edits out of the next session.
+const validDurations = {};
+function rememberDurations() {
+  if (validDuration(rallyMinutes)) validDurations[rallyMinutes.id] = String(rallyMinutes.valueAsNumber);
+  const march = readMarch();
+  if (march) {
+    validDurations[marchMinutes.id] = march.minutes;
+    validDurations[marchSeconds.id] = march.seconds;
+  }
+}
+
 function saveSettings() {
-  const saved = Object.fromEntries(
-    [...durationInputs, find("zone")].map(input => [input.id, input.value])
-  );
+  rememberDurations();
+  const saved = { ...validDurations, zone: find("zone").value, language };
   try {
     localStorage.setItem("rally-overlay-settings", JSON.stringify(saved));
   } catch {
@@ -417,9 +577,17 @@ function restoreSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem("rally-overlay-settings"));
     if (!saved) return;
+    if (saved.language === "ja" || saved.language === "en") language = saved.language;
     for (const input of durationInputs) {
-      if (typeof saved[input.id] === "string") input.value = saved[input.id];
+      if (typeof saved[input.id] !== "string") continue;
+      input.value = saved[input.id];
+      if (!validDuration(input)) input.value = input.defaultValue;
     }
+    if (!readMarch()) {
+      marchMinutes.value = marchMinutes.defaultValue;
+      marchSeconds.value = marchSeconds.defaultValue;
+    }
+    normalizeDurations();
     if (saved.zone === "JST" || saved.zone === "UTC") find("zone").value = saved.zone;
   } catch {
     // Keep the defaults if saved settings cannot be read.
@@ -589,7 +757,7 @@ async function encodeFast(settings, start) {
     }
     parts.push(concat(group));
     if (performance.now()-lastYield > 32 || end===VIDEO_SECONDS) {
-      showStatus("時計を準備中… " + Math.floor(end*100/VIDEO_SECONDS) + "%");
+      showStatus(labels.preparing + " " + Math.floor(end*100/VIDEO_SECONDS) + "%");
       await new Promise(resolve => setTimeout(resolve,0));
       lastYield = performance.now();
     }
@@ -657,7 +825,7 @@ async function encode(settings, config, start) {
         mediaParts.push(concat(group));
         group.length = 0;
         const percent = Math.floor((second + 1) * 100 / VIDEO_SECONDS);
-        const message = "時計を準備中… " + percent + "%";
+        const message = labels.preparing + " " + percent + "%";
         if (status.textContent !== message) showStatus(message);
       }
     }
@@ -722,7 +890,7 @@ function moviePosition(start, now = Date.now()) {
 function endDisplay() {
   if (!movie) return;
   releaseMovie();
-  showStatus("フローティング時計の表示時間が終了しました。続けるには「時計を準備」を押してください。");
+  showStatus(labels.expired);
 }
 
 function syncPlayer() {
@@ -739,8 +907,8 @@ function syncPlayer() {
 function loadMovie(blob, zone, start) {
   const url = URL.createObjectURL(blob);
   movie = { url, zone, start };
+  // Keep the live canvas above the paused video until playback starts.
   player.hidden = false;
-  canvas.hidden = true;
 
   return new Promise((resolve, reject) => {
     const deadline = window.setTimeout(() => onError(), 12000);
@@ -765,12 +933,36 @@ function loadMovie(blob, zone, start) {
 }
 
 function showPrepared() {
+  canvas.hidden = false;
+  player.controls = false;
+  fullscreen.hidden = true;
   prepare.hidden = true;
   float.hidden = false;
   float.disabled = false;
   renew.hidden = false;
   const end = Math.floor(clockPosition(movie.start + VIDEO_SECONDS * SECOND, movie.zone));
-  showStatus("「フローティング表示」を押してから、ホワサバを開いてください。表示期限 " + formatClock(end) + " " + movie.zone);
+  showStatus(labels.ready + formatClock(end) + " " + movie.zone);
+  refreshPreview();
+}
+
+for (const button of languageButtons) {
+  button.addEventListener("click", () => {
+    if (prepare.disabled || button.lang === language) return;
+    // The labels are part of the video itself. Rebuild only if already prepared.
+    const wasPrepared = Boolean(movie);
+    normalizeDurations();
+    language = button.lang;
+    applyLanguage();
+    releaseMovie();
+    showStatus("");
+    saveSettings();
+    if (wasPrepared) form.requestSubmit();
+  });
+}
+
+for (const input of durationInputs) {
+  input.addEventListener("blur", normalizeDurations);
+  input.addEventListener("change", normalizeDurations);
 }
 
 form.addEventListener("input", () => {
@@ -782,17 +974,19 @@ form.addEventListener("input", () => {
 form.addEventListener("submit", async event => {
   event.preventDefault();
   if (prepare.disabled || prepare.hidden) return;
+  normalizeDurations();
   const settings = readSettings();
   if (settings.delay === null) {
-    showStatus("準備時間と行軍時間を入力してください。行軍の秒は0〜59です。");
-    durationInputs.find(input => !input.validity.valid)?.focus();
+    showStatus(labels.invalid);
+    (durationInputs.find(input => !validDuration(input)) || marchSeconds).focus();
     return;
   }
 
+  for (const button of languageButtons) button.disabled = true;
   fields.disabled = true;
   prepare.disabled = true;
-  showStatus("時計を準備中…");
-  const signature = VIDEO_SECONDS + "/" + settings.zone + "/" + (settings.delay % SECONDS_PER_DAY);
+  showStatus(labels.preparing);
+  const signature = language + "/" + VIDEO_SECONDS + "/" + settings.zone + "/" + (settings.delay % SECONDS_PER_DAY);
   const database = await openClockCache().catch(() => null);
   try {
     const cached = !rebuildRequested && database && await readCachedParts(database, signature).catch(() => null);
@@ -828,9 +1022,10 @@ form.addEventListener("submit", async event => {
   } catch (error) {
     console.error(error);
     releaseMovie();
-    showStatus("時計の準備ができませんでした。Safariでページを開き直して、もう一度お試しください。");
+    showStatus(labels.error);
   } finally {
     database?.close();
+    for (const button of languageButtons) button.disabled = false;
     fields.disabled = false;
     prepare.disabled = false;
   }
@@ -841,13 +1036,14 @@ function enableFallback() {
   player.controls = true;
   fullscreen.hidden = typeof player.webkitEnterFullscreen !== "function" && typeof player.requestFullscreen !== "function";
   showStatus(fullscreen.hidden
-    ? "このブラウザではフローティング表示ができませんでした。iPhoneではSafariで開いてください。"
-    : "「全画面で動画を開く」を押して、動画のピクチャ・イン・ピクチャボタンを押してください。");
+    ? labels.unsupported
+    : labels.fallback);
 }
 
 float.addEventListener("click", () => {
   if (!syncPlayer()) return;
   clearPipCheck();
+  canvas.hidden = true;
   player.play().catch(enableFallback);
   try {
     if (player.webkitSupportsPresentationMode?.("picture-in-picture")) {
@@ -866,6 +1062,7 @@ float.addEventListener("click", () => {
 
 fullscreen.addEventListener("click", () => {
   if (!syncPlayer()) return;
+  canvas.hidden = true;
   player.play().catch(enableFallback);
   try {
     if (player.webkitEnterFullscreen) player.webkitEnterFullscreen();
@@ -881,7 +1078,7 @@ function handlePresentation() {
   if (isFloating()) {
     float.disabled = true;
     fullscreen.hidden = true;
-    showStatus("時計をフローティング表示中です。ホワサバを開いてください。");
+    showStatus(labels.floating);
   } else {
     player.pause();
     showPrepared();
@@ -908,6 +1105,8 @@ document.addEventListener("visibilitychange", () => {
 });
 
 restoreSettings();
+rememberDurations();
+applyLanguage();
 refreshPreview();
 window.setInterval(refreshPreview, 200);
 
