@@ -116,6 +116,12 @@
     button:disabled { cursor: default; }
     :focus-visible { outline: 2px solid #e4f7ff; outline-offset: 2px; }
     .status { min-height: 1.25rem; margin: .7rem 0 0; font-size: .89rem; line-height: 1.5; color: var(--accent); }
+    .updates {
+      margin-top: .75rem; display:flex; justify-content:space-between; flex-wrap:wrap;
+      gap:.25rem .75rem; color:var(--accent); font-size:.87rem; font-variant-numeric:tabular-nums;
+    }
+    .updates strong { color: #eef5fc; }
+    .regular { color:var(--accent); display:inline-block; margin-top:1rem; font-size:.88rem; }
     .hint { color: var(--muted); font-size: .83rem; margin: .45rem 0 0; line-height: 1.55; }
     @media (min-width: 38rem) {
       main { padding-top: 3rem; }
@@ -132,7 +138,7 @@
           <button type="button" lang="en" id="lang-en" aria-pressed="false">English</button>
         </div>
       </div>
-      <p data-i18n="description">現在時刻と着弾予定時刻を、ゲーム画面の上にフローティング時計（ピクチャ・イン・ピクチャ）で表示できます。</p>
+      <p data-i18n="description">2分ごとの自動更新テストです。ゲーム中も、現在時刻と着弾予定が止まらずに進むか確認できます。</p>
     </header>
 
     <div class="screen">
@@ -173,13 +179,18 @@
         <button id="fullscreen" class="secondary" type="button" hidden data-i18n="fullscreen">全画面で動画を開く</button>
         <button id="renew" class="secondary" type="button" hidden data-i18n="renew">時計を再作成</button>
       </div>
+      <div class="updates" id="updates" hidden>
+        <strong id="counter"></strong>
+        <span><span data-i18n="next">次の更新</span> <time id="next"></time></span>
+      </div>
       <p id="status" class="status" role="status"></p>
       <p class="hint" data-i18n="hint">※ 着弾予定は端末の時計を使った目安です。実際の着弾はホワサバのゲーム内時刻が基準のため、表示とずれることがあります。</p>
-      <p class="hint" data-i18n="durationHint">フローティング時計は準備開始から最長2時間表示できます。</p>
+      <p class="hint" data-i18n="durationHint">「時計を準備」から2分ごとに、小窓の「更新 0回」が「更新 1回」「更新 2回」と変わります。</p>
     </form>
+    <a class="regular" href="./" data-i18n="regular">通常版を開く</a>
   </main>
   <script type="module">
-// Write a single H.264 track with one sample per second and the index before the media.
+// Local, continuous fMP4. Keep the same media source and video element during PiP.
 const textEncoder = new TextEncoder();
 const tag = value => textEncoder.encode(value);
 const zeros = count => new Uint8Array(count);
@@ -226,15 +237,11 @@ function fullBox(type, flags, ...parts) {
   return box(type, longs(flags), ...parts);
 }
 
-function makeClockVideo(samples, mediaParts, avcConfig, width, height) {
-  if (!samples.length || !samples[0].key || !avcConfig?.byteLength) {
-    throw new Error("The H.264 track is incomplete.");
-  }
-
-  const fileType = box("ftyp", tag("isom"), longs(512), tag("isomiso2avc1mp41"));
+function clockInit(avcConfig, width, height) {
+  const fileType = box("ftyp", tag("iso6"), longs(1), tag("iso6isomavc1mp41"));
   const matrix = longs(65536, 0, 0, 0, 65536, 0, 0, 0, 0x40000000);
   const timescale = 1000;
-  const duration = samples.length * timescale;
+  const duration = 0;
   const movieHeader = fullBox("mvhd", 0, longs(0, 0, timescale, duration, 65536),
     words(256, 0), zeros(8), matrix, zeros(24), longs(2));
   const trackHeader = fullBox("tkhd", 7, longs(0, 0, 1, 0, duration),
@@ -247,38 +254,18 @@ function makeClockVideo(samples, mediaParts, avcConfig, width, height) {
     longs(0x00480000, 0x00480000, 0), words(1), zeros(32), words(24, 0xffff), box("avcC", avcConfig));
 
   const description = fullBox("stsd", 0, longs(1), videoSample);
-  const timing = fullBox("stts", 0, longs(1, samples.length, timescale));
-  const chunkTable = fullBox("stsc", 0, longs(1, 1, samples.length, 1));
-  const lengths = samples.map(sample => sample.size);
-  const sizes = fullBox("stsz", 0, longs(0, samples.length), encodeLongs(lengths));
-  const keyFrames = [];
-  samples.forEach((sample, index) => {
-    if (sample.key) keyFrames.push(index + 1);
-  });
-  const sync = fullBox("stss", 0, longs(keyFrames.length), encodeLongs(keyFrames));
-
-  function movie(chunkOffset) {
-    const offset = fullBox("stco", 0, longs(1, chunkOffset));
-    const table = box("stbl", description, timing, chunkTable, sizes, offset, sync);
-    const info = box("minf", videoHeader, dataReference, table);
-    const media = box("mdia", mediaHeader, handler, info);
-    return box("moov", movieHeader, box("trak", trackHeader, media));
-  }
-
-  const mediaSize = lengths.reduce((sum, size) => sum + size, 8);
-  const chunkOffset = fileType.byteLength + movie(0).byteLength + 8;
-  return [fileType, movie(chunkOffset), header("mdat", mediaSize), ...mediaParts];
+  const table = box("stbl", description, fullBox("stts", 0, longs(0)),
+    fullBox("stsc", 0, longs(0)), fullBox("stsz", 0, longs(0, 0)), fullBox("stco", 0, longs(0)));
+  const info = box("minf", videoHeader, dataReference, table);
+  const media = box("mdia", mediaHeader, handler, info);
+  const extendsBox = box("mvex", fullBox("trex", 0, longs(1, 1, timescale, 0, 0)));
+  return concat([fileType, box("moov", movieHeader, box("trak", trackHeader, media), extendsBox)]);
 }
 
 const SECOND = 1000;
 const SECONDS_PER_DAY = 24 * 60 * 60;
-const VIDEO_SECONDS = 2 * 60 * 60;
-const KEYFRAME_INTERVAL = 60;
-const FRAMES_PER_GROUP = 180;
-const VIDEO_WIDTH = 384;
-const VIDEO_HEIGHT = 192;
-const CLOCK_CACHE = "rally-clock-mp4-en-test-v1";
-const CLOCK_STORE = "parts";
+const PERIOD = 120;
+const MIME = 'video/mp4; codecs="avc1.42c01f"';
 const WIDTH = 560;
 const HEIGHT = 272;
 const DIGITS_LEFT = 184;
@@ -301,6 +288,9 @@ const float = find("float");
 const fullscreen = find("fullscreen");
 const renew = find("renew");
 const status = find("status");
+const updates = find("updates");
+const counter = find("counter");
+const next = find("next");
 const durationInputs = ["rally-min", "march-min", "march-sec"].map(find);
 const [rallyMinutes, marchMinutes, marchSeconds] = durationInputs;
 
@@ -309,7 +299,7 @@ const translations = {
     "title": "WOS Rally Clock | Whiteout Survival",
     "heading": "WOS Rally Clock",
     "language": "Language",
-    "description": "See when your rally would arrive if you started now. Use Picture in Picture to keep both times visible while you play.",
+    "description": "Auto-refresh test. Check that both clocks keep running as the floating clock refreshes every 2 minutes.",
     "video": "Floating rally clock",
     "rally": "Rally time",
     "march": "March time",
@@ -326,28 +316,31 @@ const translations = {
     "fullscreen": "Open full screen",
     "renew": "Rebuild clock",
     "hint": "Arrival is estimated using your device’s clock. Whiteout Survival uses its own clock, so your rally may arrive earlier or later.",
-    "durationHint": "The floating clock runs for up to 2 hours from the start of preparation.",
+    "durationHint": "The count in the floating clock increases every 2 minutes from the time you tap “Prepare clock”.",
     "now": "Now",
     "arrival": "Arrival",
-    "ifNow": "If started now",
     "timeLabel": "Current time ",
     "arrivalLabel": ", estimated arrival ",
     "notSet": "not set",
     "separator": ", ",
     "preparing": "Preparing clock…",
-    "expired": "This clock has expired. Tap “Prepare clock” to start again.",
-    "ready": "Tap “Start Picture in Picture”, then open Whiteout Survival. Clock ends at ",
+    "ready": "Tap “Start Picture in Picture”, then open Whiteout Survival.",
     "invalid": "Use whole numbers from 0 up. Rally time can be up to 999 minutes and march time up to 999 minutes 59 seconds.",
-    "error": "Couldn’t prepare the clock. Reload the page and try again.",
+    "error": "Couldn’t prepare the auto-refresh test. Try again or open the regular clock.",
     "unsupported": "Couldn’t start Picture in Picture. Try a browser that supports it.",
     "fallback": "Tap “Open full screen”, then tap the Picture in Picture icon in the video controls.",
-    "floating": "Picture in Picture is on. Open Whiteout Survival."
+    "floating": "Picture in Picture is on. Open Whiteout Survival.",
+    "counter": "Updates: {n}",
+    "next": "Next update",
+    "ended": "Auto-refresh stopped. Tap “Prepare clock” to restart.",
+    "unavailable": "This browser can’t start the auto-refresh test.",
+    "regular": "Open the regular clock"
   },
   "ja": {
     "title": "ホワサバ 集結時計",
     "heading": "ホワサバ 集結時計",
     "language": "言語",
-    "description": "現在時刻と着弾予定時刻を、ゲーム画面の上にフローティング時計（ピクチャ・イン・ピクチャ）で表示できます。",
+    "description": "2分ごとの自動更新テストです。ゲーム中も、現在時刻と着弾予定が止まらずに進むか確認できます。",
     "video": "フローティング時計の動画",
     "rally": "集結の準備時間",
     "march": "行軍時間",
@@ -364,22 +357,25 @@ const translations = {
     "fullscreen": "全画面で動画を開く",
     "renew": "時計を再作成",
     "hint": "※ 着弾予定は端末の時計を使った目安です。実際の着弾はホワサバのゲーム内時刻が基準のため、表示とずれることがあります。",
-    "durationHint": "フローティング時計は準備開始から最長2時間表示できます。",
+    "durationHint": "「時計を準備」から2分ごとに、小窓の「更新 0回」が「更新 1回」「更新 2回」と変わります。",
     "now": "現在時刻",
     "arrival": "着弾予定",
-    "ifNow": "今押した場合",
     "timeLabel": "現在時刻 ",
     "arrivalLabel": "、着弾予定 ",
     "notSet": "未設定",
     "separator": "、",
     "preparing": "時計を準備中…",
-    "expired": "フローティング時計の表示時間が終了しました。続けるには「時計を準備」を押してください。",
-    "ready": "「フローティング表示」を押してから、ホワサバを開いてください。表示期限 ",
+    "ready": "「フローティング表示」を押してから、ホワサバを開いてください。",
     "invalid": "時間は0以上の整数で入力してください。集結は999分、行軍は合計999分59秒までです。",
-    "error": "時計を準備できませんでした。ページを再読み込みして、もう一度お試しください。",
+    "error": "自動更新の準備ができませんでした。もう一度試すか、通常版を開いてください。",
     "unsupported": "フローティング表示を開始できませんでした。ピクチャ・イン・ピクチャに対応したブラウザでお試しください。",
     "fallback": "「全画面で動画を開く」を押して、動画のピクチャ・イン・ピクチャボタンを押してください。",
-    "floating": "時計をフローティング表示中です。ホワサバを開いてください。"
+    "floating": "時計をフローティング表示中です。ホワサバを開いてください。",
+    "counter": "更新 {n}回",
+    "next": "次の更新",
+    "ended": "自動更新が停止しました。「時計を準備」を押して再開してください。",
+    "unavailable": "このブラウザでは自動更新テストを開始できません。",
+    "regular": "通常版を開く"
   }
 };
 const languageButtons = [find("lang-ja"), find("lang-en")];
@@ -403,7 +399,7 @@ function applyLanguage() {
 let movie = null;
 let pipCheck = null;
 let lastSecond = null;
-let rebuildRequested = false;
+
 
 function clockPosition(timestamp, zone) {
   const offset = zone === "JST" ? 9 * 60 * 60 : 0;
@@ -459,7 +455,11 @@ function readSettings() {
   return { zone, delay };
 }
 
-function paintFace(context, zone) {
+function countLabel(index) {
+  return labels.counter.replace("{n}", String(index));
+}
+
+function paintFace(context, zone, index = 0) {
   context.fillStyle = DARK;
   context.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -476,7 +476,7 @@ function paintFace(context, zone) {
   context.font = "500 21px " + LABEL_FONT;
   context.fillStyle = LABEL;
   context.fillText(zone, 31, 91);
-  context.fillText(labels.ifNow, 31, 225, 142);
+  context.fillText(countLabel(index), 31, 225, 142);
 }
 
 function paintTimes(context, second, delay) {
@@ -500,14 +500,10 @@ function paintTimes(context, second, delay) {
 function refreshPreview() {
   if (canvas.hidden || document.hidden) return;
   const now = Date.now();
-  if (movie && !prepare.disabled) {
-    const elapsed = moviePosition(movie.start, now);
-    if (elapsed < 0 || elapsed >= VIDEO_SECONDS) return endDisplay();
-  }
   const settings = readSettings();
   const second = Math.floor(clockPosition(now, settings.zone));
   if (lastSecond === second) return;
-  paintFace(preview, settings.zone);
+  paintFace(preview, settings.zone, movie?.shown ?? 0);
   const { current, impact } = paintTimes(preview, second, settings.delay);
   canvas.setAttribute("aria-label",
     labels.timeLabel + current + labels.arrivalLabel + (impact ?? labels.notSet) + labels.separator + settings.zone);
@@ -529,17 +525,21 @@ function clearPipCheck() {
 
 function releaseMovie() {
   clearPipCheck();
-  if (document.pictureInPictureElement === player) document.exitPictureInPicture().catch(() => {});
-  if (player.webkitPresentationMode === "picture-in-picture") player.webkitSetPresentationMode("inline");
-
-  if (movie) {
-    const { url } = movie;
-    movie = null;
+  const previous = movie;
+  movie = null;
+  if (previous) {
+    previous.listeners.abort();
+    window.clearTimeout(previous.deadline);
+    if (document.pictureInPictureElement === player) document.exitPictureInPicture().catch(() => {});
+    if (player.webkitPresentationMode === "picture-in-picture") {
+      try { player.webkitSetPresentationMode("inline"); } catch {}
+    }
     player.pause();
     player.removeAttribute("src");
     player.load();
-    URL.revokeObjectURL(url);
+    URL.revokeObjectURL(previous.url);
   }
+  updates.hidden = true;
   player.hidden = true;
   player.controls = false;
   canvas.hidden = false;
@@ -595,9 +595,9 @@ function restoreSettings() {
 
 // The fast path uses the same face and fonts as the preview. Fit each
 // numeral into two 16px macroblocks and keep the original 2:1 video ratio.
-const FAST_GROUP = 120;
+const FAST_GROUP = PERIOD;
 const DIGIT_OFFSETS = [0,2,6,8,12,14];
-function clockSheet(zone) {
+function clockSheet(zone, index = 0) {
   const w = 448, h = 224;
   const sheet = document.createElement("canvas");
   sheet.width = w;
@@ -607,7 +607,7 @@ function clockSheet(zone) {
   c.fillRect(0, 0, w, sheet.height);
   const sx = w / WIDTH, sy = h / HEIGHT;
   c.scale(sx, sy);
-  paintFace(c, zone);
+  paintFace(c, zone, index);
   c.font = DIGITS;
   c.textAlign = "center";
   const rows = [{x:176,y:32}, {x:176,y:144}];
@@ -740,193 +740,161 @@ function clockFrameEncoder(layout){
   return {frame,config:avcConfig(cols,h/16)};
 }
 
-async function encodeFast(settings, start) {
-  const layout = clockSheet(settings.zone);
-  const {frame,config} = clockFrameEncoder(layout);
-  const samples = [], parts = [];
-  const first = Math.floor(clockPosition(start,settings.zone));
-  let lastYield = performance.now();
-  for (let i=0; i<VIDEO_SECONDS; i+=FAST_GROUP) {
-    const group = [];
-    const end = Math.min(VIDEO_SECONDS, i+FAST_GROUP);
-    for (let j=i; j<end; j++) {
-      const nal = frame(j, first+j, settings.delay);
-      samples.push({key:j===i,size:nal.length+4});
-      group.push(longs(nal.length),nal);
-    }
-    parts.push(concat(group));
-    if (performance.now()-lastYield > 32 || end===VIDEO_SECONDS) {
-      showStatus(labels.preparing + " " + Math.floor(end*100/VIDEO_SECONDS) + "%");
-      await new Promise(resolve => setTimeout(resolve,0));
-      lastYield = performance.now();
-    }
+// Each fragment starts on an IDR frame. Absolute decode times and one wall-clock
+// origin keep both clocks continuous across every fragment, including midnight.
+function clockFragment(session, index, initialize = false) {
+  const { start, settings } = session;
+  const offset = index * PERIOD;
+  const first = Math.floor(clockPosition(start + offset * SECOND, settings.zone));
+  const layout = clockSheet(settings.zone, index);
+  const { frame, config } = clockFrameEncoder(layout);
+  const entries = [], payload = [];
+  for (let i = 0; i < PERIOD; i++) {
+    const nal = frame(offset + i, first + i, settings.delay);
+    entries.push(SECOND, 4 + nal.length, i === 0 ? 0x02000000 : 0x01010000);
+    payload.push(longs(nal.length), nal);
   }
-  return makeClockVideo(samples,parts,config,layout.w,layout.h);
+  const decodeTime = offset * SECOND;
+  const mfhd = fullBox("mfhd", 0, longs(index + 1));
+  const tfhd = fullBox("tfhd", 0x020000, longs(1)); // default-base-is-moof
+  const tfdt = fullBox("tfdt", 0x01000000, longs(Math.floor(decodeTime / 4294967296), decodeTime));
+  function headerAt(position) {
+    const trun = fullBox("trun", 0x701, longs(PERIOD, position), encodeLongs(entries));
+    return box("moof", mfhd, box("traf", tfhd, tfdt, trun));
+  }
+  const parts = [headerAt(headerAt(0).length + 8), box("mdat", ...payload)];
+  if (initialize) parts.unshift(clockInit(config, layout.w, layout.h));
+  return concat(parts);
 }
 
-async function chooseEncoder() {
-  if (typeof VideoEncoder !== "function" || typeof VideoFrame !== "function") return null;
-  for (const codec of ["avc1.42001f", "avc1.42e01f", "avc1.42001e"]) {
-    const config = {
-      codec, width: VIDEO_WIDTH, height: VIDEO_HEIGHT, framerate: 1,
-      bitrate: 40000, latencyMode: "realtime", avc: { format: "avc" }
-    };
-    const result = await VideoEncoder.isConfigSupported(config);
-    if (result.supported) return config;
-  }
-  return null;
+function displayPeriod(session, index) {
+  if (session.shown === index && !updates.hidden) return;
+  session.shown = index;
+  const when = session.start + (index + 1) * PERIOD * SECOND;
+  const zone = session.settings.zone;
+  counter.textContent = countLabel(index);
+  next.dateTime = new Date(when).toISOString();
+  next.textContent = formatClock(Math.floor(clockPosition(when, zone))) + " " + zone;
+  updates.hidden = false;
+  lastSecond = null;
 }
 
-async function encode(settings, config, start) {
-  const surface = document.createElement("canvas");
-  surface.width = VIDEO_WIDTH;
-  surface.height = VIDEO_HEIGHT;
-  const context = surface.getContext("2d", { alpha: false });
-  context.scale(VIDEO_WIDTH / WIDTH, VIDEO_HEIGHT / HEIGHT);
-  paintFace(context, settings.zone);
-  const samples = [];
-  const mediaParts = [];
-  const group = [];
-  let avcConfig;
-  let failure;
-  const encoder = new VideoEncoder({
-    error(error) { failure = error; },
-    output(chunk, metadata) {
-      const description = metadata?.decoderConfig?.description;
-      if (!avcConfig && description) {
-        avcConfig = ArrayBuffer.isView(description)
-          ? new Uint8Array(description.buffer, description.byteOffset, description.byteLength).slice()
-          : new Uint8Array(description).slice();
-      }
-      const data = new Uint8Array(chunk.byteLength);
-      chunk.copyTo(data);
-      const index = Math.round(chunk.timestamp / 1000000);
-      samples.push({ size: data.byteLength, index, key: chunk.type === "key" });
-      group.push(data);
-    }
-  });
+function containsTime(ranges, second) {
+  for (let i = 0; i < ranges.length; i++) {
+    if (ranges.start(i) <= second && second < ranges.end(i)) return true;
+  }
+  return false;
+}
 
+// Keep the current fragment and one ahead. Never replace src or ask to re-enter
+// PiP at a boundary. Refill evicted ranges and catch up after a suspended tab.
+function serviceClock(session, sync = false) {
+  if (movie !== session || !session.ready || session.failed) return;
+  if (sync) session.sync = true;
   try {
-    encoder.configure(config);
-    const firstSecond = clockPosition(start, settings.zone);
-    for (let second = 0; second < VIDEO_SECONDS; second++) {
-      paintTimes(context, firstSecond + second, settings.delay);
-      const frame = new VideoFrame(surface, { timestamp: second * 1000000, duration: 1000000 });
-      try {
-        encoder.encode(frame, { keyFrame: second % KEYFRAME_INTERVAL === 0 });
-      } finally {
-        frame.close();
-      }
-
-      if ((second + 1) % FRAMES_PER_GROUP === 0) {
-        await encoder.flush();
-        if (failure) throw failure;
-        mediaParts.push(concat(group));
-        group.length = 0;
-        const percent = Math.floor((second + 1) * 100 / VIDEO_SECONDS);
-        const message = labels.preparing + " " + percent + "%";
-        if (status.textContent !== message) showStatus(message);
-      }
+    const buffer = session.buffer;
+    if (buffer.updating || session.source.readyState !== "open") return;
+    if (player.paused && !session.sync) return;
+    const elapsed = (Date.now() - session.start) / SECOND;
+    if (elapsed < 0) throw new Error("Device clock moved backwards");
+    const index = Math.floor(elapsed / PERIOD);
+    const ranges = buffer.buffered;
+    const covered = containsTime(ranges, elapsed);
+    // Use the actual playback position for the counter, not queued data.
+    if (!player.paused && !player.seeking && player.readyState >= 2 &&
+        containsTime(ranges, player.currentTime)) {
+      displayPeriod(session, Math.floor(player.currentTime / PERIOD));
     }
-  } finally {
-    if (encoder.state !== "closed") encoder.close();
+    if (covered && (session.sync || Math.abs(player.currentTime - elapsed) > 0.9)) {
+      session.sync = false;
+      if (Math.abs(player.currentTime - elapsed) > 0.08) player.currentTime = elapsed;
+    }
+    // Keep one preceding period to avoid evicting frames still being decoded.
+    const trim = (index - 1) * PERIOD;
+    if (trim > 0 && ranges.length && ranges.start(0) < trim && player.currentTime >= trim) {
+      buffer.remove(0, trim);
+      return;
+    }
+    const wanted = covered ? index + 1 : index;
+    if (covered && (player.paused || containsTime(ranges, (index + 1) * PERIOD))) return;
+    // ManagedMediaSource may discard future data under memory pressure. Avoid
+    // tight append/eviction loops, but refill the currently needed period at once.
+    const now = performance.now();
+    if (session.lastAppend === wanted && now - session.appendAt < (covered ? 5000 : 500)) return;
+    session.lastAppend = wanted;
+    session.appendAt = now;
+    if (!covered) session.sync = true;
+    buffer.appendBuffer(clockFragment(session, wanted));
+  } catch (error) {
+    session.fail(error);
   }
-  if (samples.length !== VIDEO_SECONDS || samples.some((sample, index) => sample.index !== index)) {
-    throw new Error("The video encoder skipped or reordered clock frames.");
-  }
-  return makeClockVideo(samples, mediaParts, avcConfig, VIDEO_WIDTH, VIDEO_HEIGHT);
 }
 
-function openClockCache() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(CLOCK_CACHE, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(CLOCK_STORE);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error("Clock storage is busy."));
-  });
-}
+// During a stall there may not be any timeupdate events. This is only a retry.
+// Normal appends are driven by playback, even when the preview is hidden.
+window.setInterval(() => {
+  if (movie?.ready && !player.paused && player.readyState < 3) serviceClock(movie);
+}, 1000);
 
-function readCachedParts(database, signature) {
+function startClock(Source, settings) {
+  const source = new Source();
+  const session = {
+    source, settings, url: URL.createObjectURL(source), listeners: new AbortController(),
+    ready: false, failed: false, sync: false, shown: 0, start: 0
+  };
+  movie = session;
   return new Promise((resolve, reject) => {
-    const store = database.transaction(CLOCK_STORE).objectStore(CLOCK_STORE);
-    const metadata = store.get("settings");
-    metadata.onerror = () => reject(metadata.error);
-    metadata.onsuccess = () => {
-      const record = metadata.result;
-      const elapsed = moviePosition(record?.start);
-      if (record?.signature !== signature || !Number.isFinite(elapsed) || elapsed < 0 || elapsed >= VIDEO_SECONDS) {
-        resolve(null);
-        return;
-      }
-      const parts = store.getAll(IDBKeyRange.bound(0, Number.MAX_SAFE_INTEGER));
-      parts.onerror = () => reject(parts.error);
-      parts.onsuccess = () => resolve(parts.result.length > 3 ? { parts: parts.result, start: record.start } : null);
+    const listen = (target, name, fn) =>
+      target.addEventListener(name, fn, { signal: session.listeners.signal });
+    session.fail = error => {
+      if (session !== movie || session.failed) return;
+      session.failed = true;
+      window.clearTimeout(session.deadline);
+      if (!session.ready) return reject(error);
+      console.error(error);
+      releaseMovie();
+      showStatus(labels.ended);
     };
-  });
-}
-
-function cacheParts(database, signature, start, parts) {
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(CLOCK_STORE, "readwrite");
-    transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(transaction.error);
-    const store = transaction.objectStore(CLOCK_STORE);
-    store.clear();
-    store.put({ signature, start }, "settings");
-    parts.forEach((part, index) => store.put(part, index));
-  });
-}
-
-function movieBlob(parts) {
-  return new Blob(parts, { type: "video/mp4" });
-}
-
-function moviePosition(start, now = Date.now()) {
-  return (now - start) / SECOND;
-}
-
-function endDisplay() {
-  if (!movie) return;
-  releaseMovie();
-  showStatus(labels.expired);
-}
-
-function syncPlayer() {
-  if (!movie) return false;
-  const elapsed = moviePosition(movie.start);
-  if (elapsed < 0 || elapsed >= VIDEO_SECONDS) {
-    endDisplay();
-    return false;
-  }
-  player.currentTime = elapsed;
-  return true;
-}
-
-function loadMovie(blob, zone, start) {
-  const url = URL.createObjectURL(blob);
-  movie = { url, zone, start };
-  // Keep the live canvas above the paused video until playback starts.
-  player.hidden = false;
-
-  return new Promise((resolve, reject) => {
-    const deadline = window.setTimeout(() => onError(), 12000);
-    function finish() {
-      window.clearTimeout(deadline);
-      player.removeEventListener("loadedmetadata", onReady);
-      player.removeEventListener("error", onError);
-    }
-    function onReady() {
-      finish();
+    function prepared() {
+      if (session.ready || session.failed || movie !== session || !session.buffer ||
+          session.buffer.updating || !session.buffer.buffered.length || player.readyState < 1) return;
+      window.clearTimeout(session.deadline);
+      session.ready = true;
+      displayPeriod(session, 0);
       resolve();
     }
-    function onError() {
-      finish();
-      reject(new Error("The generated video could not be opened."));
+    listen(source, "sourceopen", () => {
+      if (session.buffer || movie !== session || session.failed) return;
+      try {
+        const buffer = source.addSourceBuffer(MIME);
+        source.duration = Infinity;
+        listen(buffer, "error", session.fail);
+        listen(buffer, "bufferedchange", () => serviceClock(session));
+        listen(buffer, "updateend", () => {
+          if (!session.ready) prepared();
+          else serviceClock(session);
+        });
+        session.start = Math.floor(Date.now() / SECOND) * SECOND;
+        const initial = clockFragment(session, 0, true);
+        session.buffer = buffer;
+        buffer.appendBuffer(initial);
+      } catch (error) {
+        session.fail(error);
+      }
+    });
+    listen(source, "sourceclose", session.fail);
+    listen(source, "startstreaming", () => serviceClock(session));
+    listen(player, "loadedmetadata", prepared);
+    listen(player, "error", session.fail);
+    listen(player, "ended", session.fail);
+    listen(player, "play", () => serviceClock(session, true));
+    for (const event of ["timeupdate", "playing", "waiting", "seeked"]) {
+      listen(player, event, () => serviceClock(session));
     }
-    player.addEventListener("loadedmetadata", onReady);
-    player.addEventListener("error", onError);
-    player.src = url;
+    session.deadline = window.setTimeout(() => session.fail(new Error("Clock setup timed out")), 12000);
+    player.disableRemotePlayback = true;
+    player.hidden = false;
+    player.src = session.url;
     player.load();
   });
 }
@@ -939,10 +907,10 @@ function showPrepared() {
   float.hidden = false;
   float.disabled = false;
   renew.hidden = false;
-  const end = Math.floor(clockPosition(movie.start + VIDEO_SECONDS * SECOND, movie.zone));
-  showStatus(labels.ready + formatClock(end) + " " + movie.zone);
+  showStatus(labels.ready);
   refreshPreview();
 }
+
 
 for (const button of languageButtons) {
   button.addEventListener("click", () => {
@@ -985,45 +953,20 @@ form.addEventListener("submit", async event => {
   fields.disabled = true;
   prepare.disabled = true;
   showStatus(labels.preparing);
-  const signature = language + "/" + VIDEO_SECONDS + "/" + settings.zone + "/" + (settings.delay % SECONDS_PER_DAY);
-  const database = await openClockCache().catch(() => null);
   try {
-    const cached = !rebuildRequested && database && await readCachedParts(database, signature).catch(() => null);
-    rebuildRequested = false;
-    if (cached) {
-      try {
-        await loadMovie(movieBlob(cached.parts), settings.zone, cached.start);
-      } catch {
-        releaseMovie();
-      }
-    }
-    if (movie && syncPlayer()) {
-      showPrepared();
+    const Source = [window.ManagedMediaSource, window.MediaSource]
+      .find(Type => Type?.isTypeSupported?.(MIME));
+    if (!Source) {
+      showStatus(labels.unavailable);
       return;
     }
-
-    let start = Math.floor(Date.now() / SECOND) * SECOND;
-    let parts;
-    try {
-      parts = await encodeFast(settings, start);
-      await loadMovie(movieBlob(parts), settings.zone, start);
-    } catch (error) {
-      // Retain the original encoding path for incompatible decoders.
-      releaseMovie();
-      const config = await chooseEncoder();
-      if (!config) throw error;
-      start = Math.floor(Date.now() / SECOND) * SECOND;
-      parts = await encode(settings, config, start);
-      await loadMovie(movieBlob(parts), settings.zone, start);
-    }
-    if (database) void cacheParts(database, signature, start, parts).catch(() => {});
-    if (syncPlayer()) showPrepared();
+    await startClock(Source, settings);
+    showPrepared();
   } catch (error) {
     console.error(error);
     releaseMovie();
     showStatus(labels.error);
   } finally {
-    database?.close();
     for (const button of languageButtons) button.disabled = false;
     fields.disabled = false;
     prepare.disabled = false;
@@ -1040,7 +983,9 @@ function enableFallback() {
 }
 
 float.addEventListener("click", () => {
-  if (!syncPlayer()) return;
+  if (!movie?.ready) return;
+  serviceClock(movie, true);
+  if (!movie) return;
   clearPipCheck();
   canvas.hidden = true;
   player.play().catch(enableFallback);
@@ -1060,7 +1005,9 @@ float.addEventListener("click", () => {
 });
 
 fullscreen.addEventListener("click", () => {
-  if (!syncPlayer()) return;
+  if (!movie?.ready) return;
+  serviceClock(movie, true);
+  if (!movie) return;
   canvas.hidden = true;
   player.play().catch(enableFallback);
   try {
@@ -1072,12 +1019,13 @@ fullscreen.addEventListener("click", () => {
 });
 
 function handlePresentation() {
-  if (!movie) return;
+  if (!movie?.ready) return;
   clearPipCheck();
   if (isFloating()) {
     float.disabled = true;
     fullscreen.hidden = true;
     showStatus(labels.floating);
+    serviceClock(movie, true);
   } else {
     player.pause();
     showPrepared();
@@ -1089,16 +1037,13 @@ player.addEventListener("leavepictureinpicture", handlePresentation);
 player.addEventListener("webkitpresentationmodechanged", () => {
   if (player.webkitPresentationMode !== "fullscreen") handlePresentation();
 });
-player.addEventListener("play", syncPlayer);
-player.addEventListener("ended", endDisplay);
 renew.addEventListener("click", () => {
-  rebuildRequested = true;
   releaseMovie();
   showStatus("");
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
-    syncPlayer();
+    if (movie?.ready && !player.paused) serviceClock(movie, true);
     refreshPreview();
   }
 });
@@ -1112,4 +1057,3 @@ window.setInterval(refreshPreview, 200);
 </script>
 </body>
 </html>
-
