@@ -427,16 +427,20 @@ function readMarch() {
   const seconds = marchSeconds.valueAsNumber;
   const total = marchMinutes.valueAsNumber * 60 + seconds;
   if (total > Number(marchMinutes.max) * 60 + 59) return null;
+  // Keep two-digit remainders after a carry (e.g. 120 s → 2 min 00 s).
+  const carried = seconds >= 60;
+  const twoDigitRemainder = total >= 60 && marchSeconds.value.length === 2;
   return {
     total,
     minutes: String(Math.floor(total / 60)),
-    seconds: seconds >= 60 ? TWO_DIGITS[total % 60] : marchSeconds.value
+    seconds: carried || twoDigitRemainder ? TWO_DIGITS[total % 60] : String(seconds)
   };
 }
 
-function normalizeMarch() {
+function normalizeDurations() {
+  if (validDuration(rallyMinutes)) rallyMinutes.value = String(rallyMinutes.valueAsNumber);
   const march = readMarch();
-  if (!march || marchSeconds.valueAsNumber < 60) return;
+  if (!march) return;
   marchMinutes.value = march.minutes;
   marchSeconds.value = march.seconds;
 }
@@ -543,7 +547,7 @@ function releaseMovie() {
 // Keep incomplete edits out of the next session.
 const validDurations = {};
 function rememberDurations() {
-  if (validDuration(rallyMinutes)) validDurations[rallyMinutes.id] = rallyMinutes.value;
+  if (validDuration(rallyMinutes)) validDurations[rallyMinutes.id] = String(rallyMinutes.valueAsNumber);
   const march = readMarch();
   if (march) {
     validDurations[marchMinutes.id] = march.minutes;
@@ -575,7 +579,7 @@ function restoreSettings() {
       marchMinutes.value = marchMinutes.defaultValue;
       marchSeconds.value = marchSeconds.defaultValue;
     }
-    normalizeMarch();
+    normalizeDurations();
     if (saved.zone === "JST" || saved.zone === "UTC") find("zone").value = saved.zone;
   } catch {
     // Keep the defaults if saved settings cannot be read.
@@ -938,7 +942,7 @@ for (const button of languageButtons) {
     if (prepare.disabled || button.lang === language) return;
     // The labels are part of the video itself. Rebuild only if already prepared.
     const wasPrepared = Boolean(movie);
-    normalizeMarch();
+    normalizeDurations();
     language = button.lang;
     applyLanguage();
     releaseMovie();
@@ -948,9 +952,9 @@ for (const button of languageButtons) {
   });
 }
 
-for (const input of [marchMinutes, marchSeconds]) {
-  input.addEventListener("blur", normalizeMarch);
-  input.addEventListener("change", normalizeMarch);
+for (const input of durationInputs) {
+  input.addEventListener("blur", normalizeDurations);
+  input.addEventListener("change", normalizeDurations);
 }
 
 form.addEventListener("input", () => {
@@ -962,7 +966,7 @@ form.addEventListener("input", () => {
 form.addEventListener("submit", async event => {
   event.preventDefault();
   if (prepare.disabled || prepare.hidden) return;
-  normalizeMarch();
+  normalizeDurations();
   const settings = readSettings();
   if (settings.delay === null) {
     showStatus(labels.invalid);
