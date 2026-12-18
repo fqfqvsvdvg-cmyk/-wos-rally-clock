@@ -1455,7 +1455,10 @@ player.addEventListener("play", () => {
   if (movie?.ready && syncPlayer()) updatePlayStatus();
 });
 player.addEventListener("pause", updatePlayStatus);
-player.addEventListener("ended", endDisplay);
+// Ignore a delayed end notification after a rebuild or a seek back to live time.
+player.addEventListener("ended", () => {
+  if (movie?.ready && player.ended) endDisplay();
+});
 renew.addEventListener("click", () => {
   rebuildRequested = true;
   releaseMovie();
