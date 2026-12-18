@@ -315,7 +315,7 @@ const CLOCK_CACHE = "rally-clock-mp4-v1";
 const CLOCK_STORE = "parts";
 const WIDTH = 560;
 const HEIGHT = 272;
-const DIGITS_LEFT = 184;
+const DIGITS_LEFT = 211;
 const DARK = "#162532";
 const WHITE = "#f1f7fc";
 const ICE = "#a4e3fa";
@@ -366,7 +366,8 @@ const translations = {
     "durationHint": "The floating clock refreshes automatically every 2 hours.",
     "now": "Now",
     "arrival": "Arrival",
-    "ifNow": "If started now",
+    "rallyLabel": "Rally ",
+    "marchLabel": "March ",
     "timeLabel": "Current time ",
     "arrivalLabel": ", estimated arrival ",
     "notSet": "not set",
@@ -409,7 +410,8 @@ const translations = {
     "durationHint": "フローティング時計は2時間ごとに自動更新されます。",
     "now": "現在時刻",
     "arrival": "着弾予定",
-    "ifNow": "今押した場合",
+    "rallyLabel": "集結",
+    "marchLabel": "行軍",
     "timeLabel": "現在時刻 ",
     "arrivalLabel": "、着弾予定 ",
     "notSet": "未設定",
@@ -499,12 +501,27 @@ function normalizeDurations() {
 
 function readSettings() {
   const zone = find("zone").value;
-  const march = readMarch();
-  const delay = march && validDuration(rallyMinutes) ? rallyMinutes.valueAsNumber * 60 + march.total : null;
-  return { zone, delay };
+  const rally = validDuration(rallyMinutes) ? rallyMinutes.valueAsNumber : null;
+  const march = readMarch()?.total ?? null;
+  const delay = rally === null || march === null ? null : rally * 60 + march;
+  return { zone, delay, rally, march };
 }
 
-function paintFace(context, zone) {
+// Use the normalized durations both for the ETA and for the text in the video.
+function timingText({ rally, march }) {
+  const ja = language === "ja";
+  const minute = ja ? "分" : "m", second = ja ? "秒" : "s";
+  const parts = [];
+  if (march !== null) {
+    if (march >= 60) parts.push(Math.floor(march / 60) + minute);
+    if (march % 60 || march === 0) parts.push((march % 60) + second);
+  }
+  const rallyText = labels.rallyLabel + (rally === null ? "—" : rally + minute);
+  const marchText = labels.marchLabel + (parts.join(ja ? "" : " ") || "—");
+  return { rallyText, marchText };
+}
+
+function paintFace(context, settings) {
   context.fillStyle = DARK;
   context.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -517,11 +534,15 @@ function paintFace(context, zone) {
   context.fillStyle = WHITE;
   context.fillText(labels.now, 30, 55, 142);
   context.fillStyle = ICE;
-  context.fillText(labels.arrival, 30, 189, 142);
+  context.fillText(labels.arrival, 30, 174, 142);
+
+  const timing = timingText(settings);
   context.font = "500 21px " + LABEL_FONT;
   context.fillStyle = LABEL;
-  context.fillText(zone, 31, 91);
-  context.fillText(labels.ifNow, 31, 225, 142);
+  context.fillText(settings.zone, 31, 91);
+  context.fillText(timing.rallyText, 31, 208, 172);
+  context.fillText(timing.marchText, 31, 236, 172);
+  return timing;
 }
 
 function paintTimes(context, second, delay) {
@@ -552,10 +573,11 @@ function refreshPreview() {
   const settings = readSettings();
   const second = Math.floor(clockPosition(now, settings.zone));
   if (lastSecond === second) return;
-  paintFace(preview, settings.zone);
+  const timing = paintFace(preview, settings);
   const { current, impact } = paintTimes(preview, second, settings.delay);
   canvas.setAttribute("aria-label",
-    labels.timeLabel + current + labels.arrivalLabel + (impact ?? labels.notSet) + labels.separator + settings.zone);
+    labels.timeLabel + current + labels.arrivalLabel + (impact ?? labels.notSet) + labels.separator + settings.zone +
+    labels.separator + timing.rallyText + labels.separator + timing.marchText);
   lastSecond = second;
 }
 
@@ -646,7 +668,7 @@ function restoreSettings() {
 // numeral into two 16px macroblocks and keep the original 2:1 video ratio.
 const FAST_GROUP = 120;
 const DIGIT_OFFSETS = [0,2,6,8,12,14];
-function clockSheet(zone) {
+function clockSheet(settings) {
   const w = 448, h = 224;
   const sheet = document.createElement("canvas");
   sheet.width = w;
@@ -656,7 +678,7 @@ function clockSheet(zone) {
   c.fillRect(0, 0, w, sheet.height);
   const sx = w / WIDTH, sy = h / HEIGHT;
   c.scale(sx, sy);
-  paintFace(c, zone);
+  paintFace(c, settings);
   c.font = DIGITS;
   c.textAlign = "center";
   const rows = [{x:176,y:32}, {x:176,y:144}];
@@ -886,7 +908,7 @@ window.setInterval(() => {
 }, 1000);
 
 function startClock(Source, settings) {
-  const layout = clockSheet(settings.zone);
+  const layout = clockSheet(settings);
   const encoder = clockFrameEncoder(layout);
   const source = new Source();
   const session = {
@@ -950,7 +972,7 @@ function startClock(Source, settings) {
 
 // Browsers without streaming H.264 can still show the original two-hour MP4.
 async function encodeFast(settings, start) {
-  const layout = clockSheet(settings.zone);
+  const layout = clockSheet(settings);
   const {frame,config} = clockFrameEncoder(layout);
   const samples = [], parts = [];
   const first = Math.floor(clockPosition(start,settings.zone));
@@ -992,7 +1014,7 @@ async function encode(settings, config, start) {
   surface.height = VIDEO_HEIGHT;
   const context = surface.getContext("2d", { alpha: false });
   context.scale(VIDEO_WIDTH / WIDTH, VIDEO_HEIGHT / HEIGHT);
-  paintFace(context, settings.zone);
+  paintFace(context, settings);
   const samples = [];
   const mediaParts = [];
   const group = [];
@@ -1209,7 +1231,8 @@ form.addEventListener("submit", async event => {
   fields.disabled = true;
   prepare.disabled = true;
   showStatus(labels.preparing);
-  const signature = language + "/" + VIDEO_SECONDS + "/" + settings.zone + "/" + (settings.delay % SECONDS_PER_DAY);
+  // Equal total delays can have different captions.
+  const signature = [language, VIDEO_SECONDS, settings.zone, settings.rally, settings.march].join("/");
   let database;
   try {
     const Source = [window.ManagedMediaSource, window.MediaSource]
