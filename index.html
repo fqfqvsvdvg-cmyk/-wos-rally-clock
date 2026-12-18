@@ -313,6 +313,8 @@ const VIDEO_WIDTH = 384;
 const VIDEO_HEIGHT = 192;
 const CLOCK_CACHE = "rally-clock-mp4-v1";
 const CLOCK_STORE = "parts";
+// Only the finite MP4 is cached. Avoid offering an almost expired clock.
+const MIN_CACHED_SECONDS = 5 * 60;
 const WIDTH = 560;
 const HEIGHT = 272;
 const DIGITS_LEFT = 211;
@@ -380,6 +382,7 @@ const translations = {
     "unsupported": "Couldn’t start Picture in Picture. Try a browser that supports it.",
     "fallback": "Tap “Open full screen”, then tap the Picture in Picture icon in the video controls.",
     "floating": "Picture in Picture is on. Open Whiteout Survival.",
+    "paused": "The clock is paused. Press play in the floating window to sync it with the current time.",
     "caution": "Your device may suspend the browser or close Picture in Picture (PiP).",
     "manual": "Auto-refresh is unavailable. The clock runs for up to 2 hours, until ",
     "ended": "Auto-refresh stopped. Tap “Prepare clock” to restart."
@@ -424,6 +427,7 @@ const translations = {
     "unsupported": "フローティング表示を開始できませんでした。ピクチャ・イン・ピクチャに対応したブラウザでお試しください。",
     "fallback": "「全画面で動画を開く」を押して、動画のピクチャ・イン・ピクチャボタンを押してください。",
     "floating": "時計をフローティング表示中です。ホワサバを開いてください。",
+    "paused": "時計は一時停止中です。小窓の再生ボタンを押すと、現在時刻に戻ります。",
     "caution": "端末の状態によっては、ブラウザの処理が止まったり、ピクチャ・イン・ピクチャ（PiP）が解除されたりすることがあります。",
     "manual": "この環境では自動更新を利用できません。最大2時間表示できます。表示期限 ",
     "ended": "自動更新が停止しました。「時計を準備」を押して再開してください。"
@@ -448,7 +452,7 @@ function applyLanguage() {
 }
 
 let movie = null;
-let pipCheck = null;
+let pipAttempt = null;
 let lastSecond = null;
 let rebuildRequested = false;
 
@@ -590,8 +594,8 @@ function isFloating() {
 }
 
 function clearPipCheck() {
-  window.clearTimeout(pipCheck);
-  pipCheck = null;
+  window.clearTimeout(pipAttempt?.timer);
+  pipAttempt = null;
 }
 
 function releaseMovie() {
@@ -616,7 +620,9 @@ function releaseMovie() {
   canvas.hidden = false;
   prepare.hidden = false;
   float.hidden = true;
+  float.disabled = false;
   fullscreen.hidden = true;
+  fullscreen.disabled = false;
   renew.hidden = true;
   lastSecond = null;
   refreshPreview();
@@ -863,9 +869,11 @@ function serviceClock(session, sync = false) {
       session.sync = false;
       if (Math.abs(player.currentTime - elapsed) > 0.08) player.currentTime = elapsed;
     }
-    // Drop old data, leaving the preceding keyframe group for seeks.
-    const trim = offset - FAST_GROUP;
-    if (trim > 0 && ranges.length && ranges.start(0) < trim && player.currentTime >= trim) {
+    // Under memory pressure, even one extra keyframe group may not fit.
+    // When stalled at a boundary, the device clock decides what has expired.
+    const trim = session.limited ? offset : offset - FAST_GROUP;
+    if (trim > 0 && ranges.length && ranges.start(0) < trim &&
+        (player.currentTime >= trim || (session.limited && !covered))) {
       buffer.remove(0, trim);
       return;
     }
@@ -885,19 +893,33 @@ function serviceClock(session, sync = false) {
       session.prefilling = false;
       return;
     }
+    if (covered && elapsed < session.retryAt) return;
     const now = performance.now();
     if (session.lastAppend === wanted && now - session.appendAt < (covered ? 5000 : 500)) return;
     session.lastAppend = wanted;
     session.appendAt = now;
-    buffer.appendBuffer(clockFragment(session, wanted));
-    session.cursor = Math.max(session.cursor, wanted + FAST_GROUP);
-  } catch (error) {
-    if (error.name === "QuotaExceededError" && !session.limited) {
-      // A browser with a small video quota can use a short rolling buffer.
+    try {
+      buffer.appendBuffer(clockFragment(session, wanted));
+      session.cursor = Math.max(session.cursor, wanted + FAST_GROUP);
+    } catch (error) {
+      if (error.name !== "QuotaExceededError") throw error;
+      const limited = session.limited;
       session.limited = true;
       session.prefilling = false;
-      return;
+      session.lastAppend = null;
+      // If even the next group would not fit, finish the playable one first.
+      // Avoid re-encoding the same rejected data on each timeupdate.
+      if (covered) {
+        session.retryAt = next;
+      } else if (ranges.length && ranges.start(0) < offset) {
+        buffer.remove(0, offset);
+      } else if (ranges.length && ranges.end(ranges.length - 1) > next) {
+        buffer.remove(next, ranges.end(ranges.length - 1));
+      } else if (limited) {
+        throw error;
+      }
     }
+  } catch (error) {
     session.fail(error);
   }
 }
@@ -914,7 +936,7 @@ function startClock(Source, settings) {
   const session = {
     source, settings, encoder, width: layout.w, height: layout.h,
     url: URL.createObjectURL(source), listeners: new AbortController(),
-    ready: false, failed: false, sync: false, start: 0, cursor: FAST_GROUP, prefilling: true
+    ready: false, failed: false, sync: false, start: 0, cursor: FAST_GROUP, prefilling: true, retryAt: 0
   };
   movie = session;
   return new Promise((resolve, reject) => {
@@ -1086,7 +1108,7 @@ function readCachedParts(database, signature) {
     metadata.onsuccess = () => {
       const record = metadata.result;
       const elapsed = moviePosition(record?.start);
-      if (record?.signature !== signature || !Number.isFinite(elapsed) || elapsed < 0 || elapsed >= VIDEO_SECONDS) {
+      if (record?.signature !== signature || !Number.isFinite(elapsed) || elapsed < 0 || elapsed >= VIDEO_SECONDS - MIN_CACHED_SECONDS) {
         resolve(null);
         return;
       }
@@ -1095,6 +1117,29 @@ function readCachedParts(database, signature) {
       parts.onsuccess = () => resolve(parts.result.length > 3 ? { parts: parts.result, start: record.start } : null);
     };
   });
+}
+
+// Storage is optional. A stalled open/read must not lock all controls.
+async function findCachedClock(signature, fresh) {
+  let timer, database, timedOut = false;
+  const lookup = openClockCache().then(async db => {
+    if (timedOut) { db.close(); return null; }
+    database = db;
+    const cached = !fresh && await readCachedParts(db, signature).catch(() => null);
+    return { database, cached };
+  }).catch(() => null);
+  try {
+    const timeout = new Promise(resolve => {
+      timer = window.setTimeout(() => {
+        timedOut = true;
+        database?.close();
+        resolve(null);
+      }, 2000);
+    });
+    return await Promise.race([lookup, timeout]);
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 function cacheParts(database, signature, start, parts) {
@@ -1145,7 +1190,8 @@ function syncPlayer() {
 
 function loadMovie(blob, zone, start) {
   const url = URL.createObjectURL(blob);
-  movie = { url, zone, start };
+  const session = { url, zone, start, ready: false, listeners: new AbortController() };
+  movie = session;
   // Keep the live canvas above the paused video until playback starts.
   player.hidden = false;
 
@@ -1158,6 +1204,20 @@ function loadMovie(blob, zone, start) {
     }
     function onReady() {
       finish();
+      session.ready = true;
+      const options = { signal: session.listeners.signal };
+      // Native PiP controls can seek or pause a finite MP4 independently.
+      function correctTime() {
+        if (session === movie && !player.paused && !player.seeking &&
+            Math.abs(player.currentTime - moviePosition(start)) > 0.5) syncPlayer();
+      }
+      player.addEventListener("seeked", correctTime, options);
+      player.addEventListener("timeupdate", correctTime, options);
+      player.addEventListener("error", () => {
+        if (session !== movie) return;
+        releaseMovie();
+        showStatus(labels.error);
+      }, options);
       resolve();
     }
     function onError() {
@@ -1184,6 +1244,7 @@ function showPrepared() {
   prepare.hidden = true;
   float.hidden = false;
   float.disabled = false;
+  fullscreen.disabled = false;
   renew.hidden = false;
   autoHint.hidden = !movie.source;
   showStatus(labels.ready + manualNotice());
@@ -1249,8 +1310,9 @@ form.addEventListener("submit", async event => {
         showStatus(labels.preparing);
       }
     }
-    database = await openClockCache().catch(() => null);
-    const cached = !rebuildRequested && database && await readCachedParts(database, signature).catch(() => null);
+    const stored = await findCachedClock(signature, rebuildRequested);
+    database = stored?.database;
+    const cached = stored?.cached;
     rebuildRequested = false;
     if (cached) {
       try {
@@ -1259,6 +1321,7 @@ form.addEventListener("submit", async event => {
         releaseMovie();
       }
     }
+    if (movie && moviePosition(movie.start) >= VIDEO_SECONDS - MIN_CACHED_SECONDS) releaseMovie();
     if (movie && syncPlayer()) {
       showPrepared();
       return;
@@ -1278,6 +1341,7 @@ form.addEventListener("submit", async event => {
       parts = await encode(settings, config, start);
       await loadMovie(movieBlob(parts), settings.zone, start);
     }
+    if (!movie?.ready) throw new Error("Clock is no longer available");
     if (database) void cacheParts(database, signature, start, parts).catch(() => {});
     if (syncPlayer()) showPrepared();
   } catch (error) {
@@ -1293,7 +1357,9 @@ form.addEventListener("submit", async event => {
 });
 
 function enableFallback() {
-  if (!movie || isFloating()) return;
+  if (!movie?.ready || isFloating()) return;
+  float.disabled = false;
+  fullscreen.disabled = false;
   player.controls = true;
   fullscreen.hidden = typeof player.webkitEnterFullscreen !== "function" && typeof player.requestFullscreen !== "function";
   showStatus(fullscreen.hidden
@@ -1301,45 +1367,57 @@ function enableFallback() {
     : labels.fallback);
 }
 
-float.addEventListener("click", () => {
-  if (!syncPlayer()) return;
-  clearPipCheck();
+function updatePlayStatus() {
+  if (movie?.ready && isFloating()) {
+    showStatus((player.paused ? labels.paused : labels.floating) + manualNotice());
+  }
+}
+
+// Keep play(), PiP requests and their late rejections tied to this attempt.
+// Never apply an old request's error to a new clock or a later retry.
+function startPresentation(full) {
+  if (pipAttempt || prepare.disabled || !movie?.ready || isFloating() || !syncPlayer()) return;
+  const attempt = {};
+  pipAttempt = attempt;
+  float.disabled = true;
+  fullscreen.disabled = true;
   canvas.hidden = true;
-  player.play().catch(enableFallback);
+  function fallback() {
+    if (attempt !== pipAttempt) return;
+    clearPipCheck();
+    if (isFloating()) handlePresentation();
+    else enableFallback();
+  }
+  attempt.timer = window.setTimeout(fallback, 1900);
   try {
-    if (player.webkitSupportsPresentationMode?.("picture-in-picture")) {
+    player.play().catch(fallback);
+    if (full) {
+      if (player.webkitEnterFullscreen) player.webkitEnterFullscreen();
+      else player.requestFullscreen().catch(fallback);
+    } else if (player.webkitSupportsPresentationMode?.("picture-in-picture")) {
       player.webkitSetPresentationMode("picture-in-picture");
     } else if (document.pictureInPictureEnabled && player.requestPictureInPicture) {
-      player.requestPictureInPicture().catch(enableFallback);
+      player.requestPictureInPicture().catch(fallback);
     } else {
-      enableFallback();
-      return;
+      fallback();
     }
-    pipCheck = window.setTimeout(enableFallback, 1900);
   } catch {
-    enableFallback();
+    fallback();
   }
-});
+}
 
-fullscreen.addEventListener("click", () => {
-  if (!syncPlayer()) return;
-  canvas.hidden = true;
-  player.play().catch(enableFallback);
-  try {
-    if (player.webkitEnterFullscreen) player.webkitEnterFullscreen();
-    else player.requestFullscreen().catch(enableFallback);
-  } catch {
-    enableFallback();
-  }
-});
+float.addEventListener("click", () => startPresentation(false));
+fullscreen.addEventListener("click", () => startPresentation(true));
 
 function handlePresentation() {
-  if (!movie) return;
+  // A previous video's asynchronous leave event may arrive during a rebuild.
+  if (!movie?.ready || prepare.disabled) return;
   clearPipCheck();
   if (isFloating()) {
+    canvas.hidden = true;
     float.disabled = true;
     fullscreen.hidden = true;
-    showStatus(labels.floating + manualNotice());
+    updatePlayStatus();
     if (movie.source) serviceClock(movie, true);
   } else {
     player.pause();
@@ -1352,7 +1430,10 @@ player.addEventListener("leavepictureinpicture", handlePresentation);
 player.addEventListener("webkitpresentationmodechanged", () => {
   if (player.webkitPresentationMode !== "fullscreen") handlePresentation();
 });
-player.addEventListener("play", syncPlayer);
+player.addEventListener("play", () => {
+  if (movie?.ready && syncPlayer()) updatePlayStatus();
+});
+player.addEventListener("pause", updatePlayStatus);
 player.addEventListener("ended", endDisplay);
 renew.addEventListener("click", () => {
   rebuildRequested = true;
