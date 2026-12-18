@@ -594,16 +594,25 @@ function paintTimes(context, second, delay) {
   return { current, impact };
 }
 
+// Only the visible preview needs a timer. Re-anchor each tick to the device clock.
+let previewTimer = null;
+function stopPreviewTimer() {
+  if (previewTimer !== null) window.clearTimeout(previewTimer);
+  previewTimer = null;
+}
+
 function refreshPreview() {
+  stopPreviewTimer();
   if (canvas.hidden || document.hidden) return;
   const now = Date.now();
   if (movie && !movie.source && !prepare.disabled) {
     const elapsed = moviePosition(movie.start, now);
     if (elapsed < 0 || elapsed >= VIDEO_SECONDS) return endDisplay();
   }
-  const settings = readSettings();
-  const second = Math.floor(clockPosition(now, settings.zone));
+  previewTimer = window.setTimeout(refreshPreview, SECOND - (now % SECOND));
+  const second = Math.floor(clockPosition(now, find("zone").value));
   if (lastSecond === second) return;
+  const settings = readSettings();
   const timing = paintFace(preview, settings);
   const { current, impact } = paintTimes(preview, second, settings.delay);
   canvas.setAttribute("aria-label",
@@ -699,7 +708,8 @@ function restoreSettings() {
 
 // The fast path uses the same face and fonts as the preview. Fit each
 // numeral into two 16px macroblocks and keep the original 2:1 video ratio.
-const FAST_GROUP = 120;
+// One full image every four minutes. Intervening frames still tick once a second.
+const FAST_GROUP = 4 * 60;
 const DIGIT_OFFSETS = [0,2,6,8,12,14];
 function clockSheet(settings) {
   const w = 448, h = 224;
@@ -847,7 +857,7 @@ function clockFrameEncoder(layout){
 // Each renewal covers two hours. Extend the original PiP timeline in small,
 // independently decodable fragments so the UI can run between buffer writes.
 const STREAM_MIME = 'video/mp4; codecs="avc1.42c01f"';
-const RENEW_AHEAD = 2 * FAST_GROUP;
+const RENEW_AHEAD = 4 * 60;
 
 function clockFragment(session, offset, initialize = false) {
   const { start, settings, encoder } = session;
@@ -951,11 +961,6 @@ function serviceClock(session, sync = false) {
   }
 }
 
-// A stalled media element can stop emitting timeupdate.
-window.setInterval(() => {
-  if (movie?.source && !player.paused && player.readyState < 3) serviceClock(movie);
-}, 1000);
-
 function startClock(Source, settings) {
   const layout = clockSheet(settings);
   const encoder = clockFrameEncoder(layout);
@@ -1011,6 +1016,21 @@ function startClock(Source, settings) {
     for (const event of ["timeupdate", "playing", "waiting", "seeked"]) {
       listen(player, event, () => serviceClock(session));
     }
+    // A stall can suppress timeupdate. Keep this safeguard only during stream playback.
+    let watchdog = null;
+    function stopWatchdog() {
+      if (watchdog !== null) window.clearInterval(watchdog);
+      watchdog = null;
+    }
+    listen(player, "play", () => {
+      if (watchdog !== null || player.paused || movie !== session) return;
+      watchdog = window.setInterval(() => {
+        if (movie !== session || player.paused) return stopWatchdog();
+        if (player.readyState < 3) serviceClock(session);
+      }, SECOND);
+    });
+    listen(player, "pause", () => { if (player.paused) stopWatchdog(); });
+    session.listeners.signal.addEventListener("abort", stopWatchdog, { once: true });
     session.deadline = window.setTimeout(() => session.fail(new Error("Clock setup timed out")), 12000);
     player.disableRemotePlayback = true;
     player.hidden = false;
@@ -1321,7 +1341,7 @@ form.addEventListener("submit", async event => {
   prepare.disabled = true;
   showStatus(labels.preparing);
   // Equal total delays can have different captions.
-  const signature = [language, VIDEO_SECONDS, settings.zone, settings.rally, settings.march].join("/");
+  const signature = [language, VIDEO_SECONDS, FAST_GROUP, settings.zone, settings.rally, settings.march].join("/");
   let database;
   try {
     const Source = [window.ManagedMediaSource, window.MediaSource]
@@ -1414,6 +1434,7 @@ function startPresentation(full) {
   pipAttempt = attempt;
   float.disabled = true;
   fullscreen.disabled = true;
+  stopPreviewTimer();
   canvas.hidden = true;
   function fallback() {
     if (attempt !== pipAttempt) return;
@@ -1447,6 +1468,7 @@ function handlePresentation() {
   if (!movie?.ready || prepare.disabled) return;
   clearPipCheck();
   if (isFloating()) {
+    stopPreviewTimer();
     canvas.hidden = true;
     float.disabled = true;
     fullscreen.hidden = true;
@@ -1467,16 +1489,25 @@ player.addEventListener("play", () => {
   if (movie?.ready && syncPlayer()) updatePlayStatus();
 });
 player.addEventListener("pause", updatePlayStatus);
-player.addEventListener("ended", endDisplay);
+// Ignore a delayed end notification after a rebuild or a seek back to live time.
+player.addEventListener("ended", () => {
+  if (movie?.ready && player.ended) endDisplay();
+});
 renew.addEventListener("click", () => {
   rebuildRequested = true;
   releaseMovie();
   showStatus("");
 });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) {
+  if (document.hidden) return stopPreviewTimer();
+  countVisiblePage();
+  if (!movie?.source || !player.paused) syncPlayer();
+  refreshPreview();
+});
+window.addEventListener("pagehide", stopPreviewTimer);
+window.addEventListener("pageshow", event => {
+  if (event.persisted) {
     countVisiblePage();
-    if (!movie?.source || !player.paused) syncPlayer();
     refreshPreview();
   }
 });
@@ -1485,7 +1516,6 @@ restoreSettings();
 rememberDurations();
 applyLanguage();
 refreshPreview();
-window.setInterval(refreshPreview, 200);
 countVisiblePage();
 if (document.prerendering) document.addEventListener("prerenderingchange", countVisiblePage, { once: true });
 
