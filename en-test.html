@@ -423,17 +423,24 @@ function validDuration(input) {
 
 // Preview and storage use the total immediately. Only rewrite the inputs on commit.
 function readMarch() {
-  if (!validDuration(marchMinutes) || !validDuration(marchSeconds)) return null;
+  if (!validDuration(marchSeconds)) return null;
   const seconds = marchSeconds.valueAsNumber;
-  const total = marchMinutes.valueAsNumber * 60 + seconds;
-  if (total > Number(marchMinutes.max) * 60 + 59) return null;
-  // Keep two-digit remainders after a carry (e.g. 120 s → 2 min 00 s).
-  const carried = seconds >= 60;
-  const twoDigitRemainder = total >= 60 && marchSeconds.value.length === 2;
+  // 60 or more means the full march duration in seconds. Ignore any old minutes.
+  if (seconds >= 60) {
+    return {
+      total: seconds,
+      minutes: String(Math.floor(seconds / 60)),
+      seconds: TWO_DIGITS[seconds % 60]
+    };
+  }
+  if (!validDuration(marchMinutes)) return null;
+  const minutes = marchMinutes.valueAsNumber;
+  // Keep a previously formatted remainder (e.g. 2 min 00 s) on blur and reload.
+  const twoDigitRemainder = minutes > 0 && marchSeconds.value.length === 2;
   return {
-    total,
-    minutes: String(Math.floor(total / 60)),
-    seconds: carried || twoDigitRemainder ? TWO_DIGITS[total % 60] : String(seconds)
+    total: minutes * 60 + seconds,
+    minutes: String(minutes),
+    seconds: twoDigitRemainder ? TWO_DIGITS[seconds] : String(seconds)
   };
 }
 
