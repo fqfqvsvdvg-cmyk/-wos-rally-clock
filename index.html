@@ -51,7 +51,7 @@
     .languages button[aria-pressed="true"] { color:#0b2633; background:var(--accent); }
     :lang(ja) .parameters { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); }
     h1 { font-size: clamp(1.18rem, 5.6vw, 1.7rem); margin: 0; letter-spacing: .015em; }
-    header p { font-size: .94rem; margin: .4rem 0 1.15rem; color: var(--muted); }
+    header { margin-bottom: 1.15rem; }
     .screen {
       position: relative;
       aspect-ratio: 560 / 272;
@@ -149,7 +149,6 @@
           <button type="button" lang="en" id="lang-en" aria-pressed="false">English</button>
         </div>
       </div>
-      <p data-i18n="description">集結画面で時間が見づらかったので、今の時刻と着弾予定が一緒に見える時計を作りました。</p>
     </header>
 
     <div class="screen">
@@ -350,7 +349,6 @@ const translations = {
     "title": "WOS Rally Clock | Whiteout Survival",
     "heading": "WOS Rally Clock",
     "language": "Language",
-    "description": "I made this so I could check the time and see when my rally would hit without leaving the rally screen.",
     "video": "Floating rally clock",
     "rally": "Rally time",
     "march": "March time",
@@ -397,7 +395,6 @@ const translations = {
     "title": "ホワサバ 集結時計",
     "heading": "ホワサバ 集結時計",
     "language": "言語",
-    "description": "集結画面で時間が見づらかったので、今の時刻と着弾予定が一緒に見える時計を作りました。",
     "video": "フローティング時計の動画",
     "rally": "集結の準備時間",
     "march": "行軍時間",
