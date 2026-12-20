@@ -118,6 +118,7 @@
     :focus-visible { outline: 2px solid #e4f7ff; outline-offset: 2px; }
     .status { min-height: 1.25rem; margin: .7rem 0 0; font-size: .89rem; line-height: 1.5; color: var(--accent); }
     .status:empty { min-height: 0; margin: 0; }
+    .sharing { margin: 1rem 0 0; color: var(--accent); font-size: .87rem; line-height: 1.6; }
     .notes { margin-top: 1.2rem; padding-top: .9rem; border-top: 1px solid var(--line); }
     .notes h2 { margin: 0; font-size: .9rem; font-weight: 650; }
     .notes ul {
@@ -191,6 +192,8 @@
       </div>
       <p id="status" class="status" role="status"></p>
     </form>
+
+    <p class="sharing" data-i18n="sharing">「ホワサバ集結時計」は、王国・同盟を問わず、どなたでも無料でご利用いただけます。リンクの共有もご自由にどうぞ！</p>
 
     <section class="notes" aria-labelledby="notes-heading">
       <h2 id="notes-heading" data-i18n="notesHeading">注意事項</h2>
@@ -363,6 +366,7 @@ const translations = {
     "float": "Start Picture in Picture",
     "fullscreen": "Open full screen",
     "renew": "Rebuild clock",
+    "sharing": "WOS Rally Clock is free for everyone, no matter your state or alliance. Feel free to share the link!",
     "notesHeading": "Please note",
     "countHint": "I only count page views and successful Picture in Picture starts.",
     "settingsHint": "Your settings are saved automatically for your next visit on the same device and browser.",
@@ -409,6 +413,7 @@ const translations = {
     "float": "フローティング表示",
     "fullscreen": "全画面で動画を開く",
     "renew": "時計を再作成",
+    "sharing": "「ホワサバ集結時計」は、王国・同盟を問わず、どなたでも無料でご利用いただけます。リンクの共有もご自由にどうぞ！",
     "notesHeading": "注意事項",
     "countHint": "ページを開いた回数と、フローティング表示に成功した回数だけを集計しています。",
     "settingsHint": "設定は自動で保存されます。同じ端末とブラウザなら、次からは入力し直さずに使えます。",
