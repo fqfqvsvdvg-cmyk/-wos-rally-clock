@@ -186,10 +186,10 @@
     <div class="adjust" role="group" aria-labelledby="offset-title">
       <div>
         <label id="offset-title" for="offset-value" data-i18n="offsetTitle">時刻補正</label>
-        <output id="offset-value" aria-live="polite" aria-atomic="true">0.00秒</output>
+        <output id="offset-value" aria-live="polite" aria-atomic="true">0.0秒</output>
       </div>
-      <button type="button" id="offset-minus" data-i18n="offsetMinus">−0.25秒</button>
-      <button type="button" id="offset-plus" data-i18n="offsetPlus">＋0.25秒</button>
+      <button type="button" id="offset-minus" data-i18n="offsetMinus">−0.2秒</button>
+      <button type="button" id="offset-plus" data-i18n="offsetPlus">＋0.2秒</button>
       <button type="button" id="offset-reset" data-i18n="offsetReset">リセット</button>
     </div>
 
@@ -234,7 +234,7 @@
       <ul role="list">
         <li><span data-i18n="hint">実際の着弾はゲーム内の時計が基準です。ここでは端末の時計で計算しているので、着弾合わせの目安にしてください。</span></li>
         <li><span><span id="auto-hint" data-i18n="durationHint">フローティング時計は2時間ごとに自動で更新されます。</span> <span data-i18n="caution">端末の状態によっては、ブラウザが一時停止したり、ピクチャ・イン・ピクチャ（PiP）が切れたりします。集結を出す前に、秒が進んでいるか確認を。</span></span></li>
-        <li><span data-i18n="settingsHint">設定は自動で保存されます。同じ端末とブラウザなら、次からは入力し直さずに使えます。</span></li>
+        <li><span data-i18n="settingsHint">時刻補正はページを開くたびに0秒に戻ります。ほかの設定は同じ端末・ブラウザで引き継がれます。</span></li>
       </ul>
     </section>
   </main>
@@ -344,11 +344,13 @@ function makeClockVideo(samples, mediaParts, avcConfig, width, height, fragmente
 const SECOND = 1000;
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const VIDEO_SECONDS = 2 * 60 * 60;
-const STEP_MS = 250;
+const STEP_MS = 200;
 const LIMIT_MS = 60 * SECOND;
+const SETTINGS_KEY = "rally-offset-test-settings";
 // Reserve seekable video on both sides without shortening a two-hour session.
 const PAD_SECONDS = 90;
 const FILE_SECONDS = VIDEO_SECONDS + 2 * PAD_SECONDS;
+// Keep the manual correction in this page only, including while PiP is active.
 let offsetMs = 0;
 const KEYFRAME_INTERVAL = 60;
 const FRAMES_PER_GROUP = 180;
@@ -390,8 +392,8 @@ const translations = {
     "heading": "WOS Rally Clock",
     "language": "Language",
     "offsetTitle": "Clock offset",
-    "offsetMinus": "−0.25 s",
-    "offsetPlus": "+0.25 s",
+    "offsetMinus": "−0.2 s",
+    "offsetPlus": "+0.2 s",
     "offsetReset": "Reset",
     "video": "Floating rally clock",
     "rally": "Rally time",
@@ -409,7 +411,7 @@ const translations = {
     "fullscreen": "Open full screen",
     "renew": "Rebuild clock",
     "notesHeading": "Please note",
-    "settingsHint": "Your settings are saved automatically for your next visit on the same device and browser.",
+    "settingsHint": "The clock offset resets to zero each time you open this page. Other settings are saved on this device and browser.",
     "hint": "This clock uses your device’s time. The game uses its own clock, so treat the arrival time as an estimate when you’re syncing rallies.",
     "durationHint": "The floating clock refreshes every 2 hours.",
     "now": "Now",
@@ -438,8 +440,8 @@ const translations = {
     "heading": "ホワサバ 集結時計",
     "language": "言語",
     "offsetTitle": "時刻補正",
-    "offsetMinus": "−0.25秒",
-    "offsetPlus": "＋0.25秒",
+    "offsetMinus": "−0.2秒",
+    "offsetPlus": "＋0.2秒",
     "offsetReset": "リセット",
     "video": "フローティング時計の動画",
     "rally": "集結の準備時間",
@@ -457,7 +459,7 @@ const translations = {
     "fullscreen": "全画面で動画を開く",
     "renew": "時計を再作成",
     "notesHeading": "注意事項",
-    "settingsHint": "設定は自動で保存されます。同じ端末とブラウザなら、次からは入力し直さずに使えます。",
+    "settingsHint": "時刻補正はページを開くたびに0秒に戻ります。ほかの設定は同じ端末・ブラウザで引き継がれます。",
     "hint": "実際の着弾はゲーム内の時計が基準です。ここでは端末の時計で計算しているので、着弾合わせの目安にしてください。",
     "durationHint": "フローティング時計は2時間ごとに自動で更新されます。",
     "now": "現在時刻",
@@ -656,7 +658,7 @@ function isFloating() {
 function renderOffset() {
   const sign = offsetMs < 0 ? "−" : offsetMs > 0 ? "+" : "";
   const unit = language === "ja" ? "秒" : " s";
-  find("offset-value").textContent = sign + (Math.abs(offsetMs) / SECOND).toFixed(2) + unit;
+  find("offset-value").textContent = sign + (Math.abs(offsetMs) / SECOND).toFixed(1) + unit;
   find("offset-minus").disabled = offsetMs <= -LIMIT_MS;
   find("offset-plus").disabled = offsetMs >= LIMIT_MS;
   find("offset-reset").disabled = offsetMs === 0;
@@ -667,7 +669,6 @@ function setOffset(next) {
   if (next !== offsetMs) {
     offsetMs = next;
     renderOffset();
-    saveSettings();
     refreshPreview();
   }
   // Realign even at a limit if the OS just skipped ten seconds.
@@ -786,9 +787,9 @@ function rememberDurations() {
 
 function saveSettings() {
   rememberDurations();
-  const saved = { ...validDurations, zone: find("zone").value, language, offsetMs };
+  const saved = { ...validDurations, zone: find("zone").value, language };
   try {
-    localStorage.setItem("rally-offset-test-settings", JSON.stringify(saved));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(saved));
   } catch {
     // Time calculation also works with browser storage disabled.
   }
@@ -796,10 +797,8 @@ function saveSettings() {
 
 function restoreSettings() {
   try {
-    const saved = JSON.parse(localStorage.getItem("rally-offset-test-settings"));
-    if (!saved) return;
-    if (Number.isInteger(saved.offsetMs) && saved.offsetMs % STEP_MS === 0 &&
-        Math.abs(saved.offsetMs) <= LIMIT_MS) offsetMs = saved.offsetMs;
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
     if (saved.language === "ja" || saved.language === "en") language = saved.language;
     for (const input of durationInputs) {
       if (typeof saved[input.id] !== "string") continue;
@@ -812,6 +811,11 @@ function restoreSettings() {
     }
     normalizeDurations();
     if (saved.zone === "JST" || saved.zone === "UTC") find("zone").value = saved.zone;
+    // Drop old corrections only after restoring the other settings, even on read-only storage.
+    if ("offsetMs" in saved) {
+      delete saved.offsetMs;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(saved));
+    }
   } catch {
     // Keep the defaults if saved settings cannot be read.
   }
@@ -1626,9 +1630,10 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", stopPreviewTimer);
 window.addEventListener("pageshow", event => {
-  if (event.persisted) {
-    refreshPreview();
-  }
+  if (!event.persisted) return;
+  // History navigation may restore the whole page without running setup again.
+  if (offsetMs !== 0 && !isFloating()) setOffset(0);
+  else refreshPreview();
 });
 
 restoreSettings();
