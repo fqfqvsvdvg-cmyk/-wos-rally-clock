@@ -687,7 +687,7 @@ function seekClock(session, target) {
 }
 
 function skipClock(session, steps, via) {
-  if (session !== movie || !session.ready || !session.skips || !isFloating()) return;
+  if (session !== movie || !session.ready || !session.skipActions || !isFloating()) return;
   // A single press can produce both a Media Session action and a native
   // video seek. Consecutive taps through the same route are independent.
   const now = performance.now(), last = session.tap;
@@ -700,17 +700,38 @@ function skipClock(session, steps, via) {
   setOffset(offsetMs + steps * STEP_MS);
 }
 
+function isAndroid() {
+  const nav = window.navigator;
+  return nav?.userAgentData?.platform === "Android" || /\bAndroid\b/i.test(nav?.userAgent || "");
+}
+
 function bindSkipActions(session, enabled) {
-  if (!!session.skips === enabled) return;
-  session.skips = enabled;
+  if (Boolean(session.skipActions) === enabled) return;
   session.anchor = player.currentTime;
   session.tap = null;
   const media = window.navigator?.mediaSession;
+  const previous = session.skipActions;
+  // An empty list still enables the native video seek fallback.
+  const bound = session.skipActions = enabled ? [] : null;
   if (!media?.setActionHandler) return;
-  for (const [name, step] of [["seekbackward", -1], ["seekforward", 1]]) {
-    try {
-      media.setActionHandler(name, enabled ? () => skipClock(session, step, "action") : null);
-    } catch { /* Native video seeks are handled below. */ }
+  if (!enabled) {
+    for (const name of previous) {
+      try { media.setActionHandler(name, null); } catch { /* Already detached. */ }
+    }
+    return;
+  }
+  // Android PiP offers track navigation. Leave play/pause to the browser.
+  const android = isAndroid();
+  for (const [step, track, seek] of [[-1, "previoustrack", "seekbackward"], [1, "nexttrack", "seekforward"]]) {
+    for (const name of android ? [track, seek] : [seek]) {
+      try {
+        media.setActionHandler(name, () => {
+          if (session.skipActions === bound) skipClock(session, step, "action");
+        });
+        bound.push(name);
+        break;
+      } catch { /* Try the seek action if track controls are unsupported. */ }
+    }
   }
 }
 
@@ -718,7 +739,7 @@ function watchSkips(session) {
   // Some WebKit players perform the ten-second skip directly. Compare both
   // the latest frame and the desired live position to reject background drift.
   function observe(event) {
-    if (session !== movie || !session.skips || !session.ready || !isFloating()) return;
+    if (session !== movie || !session.skipActions || !session.ready || !isFloating()) return;
     const pos = player.currentTime;
     const delta = pos - session.anchor;
     const explicit = event.type !== "timeupdate";
@@ -1564,7 +1585,10 @@ function startPresentation(full) {
     if (attempt !== pipAttempt) return;
     clearPipCheck();
     if (isFloating()) handlePresentation();
-    else enableFallback();
+    else {
+      if (movie) bindSkipActions(movie, false);
+      enableFallback();
+    }
   }
   attempt.timer = window.setTimeout(fallback, 1900);
   try {
@@ -1575,6 +1599,8 @@ function startPresentation(full) {
     } else if (player.webkitSupportsPresentationMode?.("picture-in-picture")) {
       player.webkitSetPresentationMode("picture-in-picture");
     } else if (document.pictureInPictureEnabled && player.requestPictureInPicture) {
+      // Some Android players choose their controls when the window opens.
+      if (isAndroid()) bindSkipActions(movie, true);
       player.requestPictureInPicture().catch(fallback);
     } else {
       fallback();
