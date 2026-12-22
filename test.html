@@ -186,10 +186,10 @@
     <div class="adjust" role="group" aria-labelledby="offset-title">
       <div>
         <label id="offset-title" for="offset-value" data-i18n="offsetTitle">時刻補正</label>
-        <output id="offset-value" aria-live="polite" aria-atomic="true">0.0秒</output>
+        <output id="offset-value" aria-live="polite" aria-atomic="true">0.00秒</output>
       </div>
-      <button type="button" id="offset-minus" data-i18n="offsetMinus">−0.5秒</button>
-      <button type="button" id="offset-plus" data-i18n="offsetPlus">＋0.5秒</button>
+      <button type="button" id="offset-minus" data-i18n="offsetMinus">−0.25秒</button>
+      <button type="button" id="offset-plus" data-i18n="offsetPlus">＋0.25秒</button>
       <button type="button" id="offset-reset" data-i18n="offsetReset">リセット</button>
     </div>
 
@@ -344,7 +344,7 @@ function makeClockVideo(samples, mediaParts, avcConfig, width, height, fragmente
 const SECOND = 1000;
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const VIDEO_SECONDS = 2 * 60 * 60;
-const STEP_MS = 500;
+const STEP_MS = 250;
 const LIMIT_MS = 60 * SECOND;
 // Reserve seekable video on both sides without shortening a two-hour session.
 const PAD_SECONDS = 90;
@@ -390,8 +390,8 @@ const translations = {
     "heading": "WOS Rally Clock",
     "language": "Language",
     "offsetTitle": "Clock offset",
-    "offsetMinus": "−0.5 s",
-    "offsetPlus": "+0.5 s",
+    "offsetMinus": "−0.25 s",
+    "offsetPlus": "+0.25 s",
     "offsetReset": "Reset",
     "video": "Floating rally clock",
     "rally": "Rally time",
@@ -438,8 +438,8 @@ const translations = {
     "heading": "ホワサバ 集結時計",
     "language": "言語",
     "offsetTitle": "時刻補正",
-    "offsetMinus": "−0.5秒",
-    "offsetPlus": "＋0.5秒",
+    "offsetMinus": "−0.25秒",
+    "offsetPlus": "＋0.25秒",
     "offsetReset": "リセット",
     "video": "フローティング時計の動画",
     "rally": "集結の準備時間",
@@ -656,7 +656,7 @@ function isFloating() {
 function renderOffset() {
   const sign = offsetMs < 0 ? "−" : offsetMs > 0 ? "+" : "";
   const unit = language === "ja" ? "秒" : " s";
-  find("offset-value").textContent = sign + (Math.abs(offsetMs) / SECOND).toFixed(1) + unit;
+  find("offset-value").textContent = sign + (Math.abs(offsetMs) / SECOND).toFixed(2) + unit;
   find("offset-minus").disabled = offsetMs <= -LIMIT_MS;
   find("offset-plus").disabled = offsetMs >= LIMIT_MS;
   find("offset-reset").disabled = offsetMs === 0;
